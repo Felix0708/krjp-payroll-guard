@@ -1,0 +1,153 @@
+"""Tests for official KR & JP (2025/2026) statutory payroll calculators and compliance checks."""
+
+from decimal import Decimal
+
+from krjp_payroll_guard.rules import (
+    PayrollInput,
+    calculate_and_validate_payroll,
+    parse_egov_law_response,
+    search_local_statutes,
+)
+
+
+def test_kr_minimum_wage_2025_vs_2026_transition() -> None:
+    # 10,100 KRW is valid in 2025 (min 10,030) but illegal in 2026 (min 10,320)
+    res_2025 = calculate_and_validate_payroll(
+        PayrollInput(country="KR", year=2025, hourly_wage=Decimal("10100"))
+    )
+    res_2026 = calculate_and_validate_payroll(
+        PayrollInput(country="KR", year=2026, hourly_wage=Decimal("10100"))
+    )
+    assert res_2025.verdict == "ALLOW"
+    assert res_2026.verdict == "REJECT"
+    assert any(v.code == "MIN_WAGE_VIOLATION" for v in res_2026.violations)
+
+
+def test_kr_overtime_night_holiday_and_2026_deductions() -> None:
+    res = calculate_and_validate_payroll(
+        PayrollInput(
+            country="KR",
+            year=2026,
+            hourly_wage=Decimal("20000"),
+            regular_hours=Decimal("160"),
+            overtime_hours=Decimal("10"),
+            weekly_overtime_hours=Decimal("10"),
+            night_hours=Decimal("4"),
+            holiday_hours=Decimal("10"),
+            holiday_over_8h_hours=Decimal("2"),
+        )
+    )
+    assert res.verdict == "ALLOW"
+    assert res.base_pay == 3_200_000
+    assert res.overtime_pay == 300_000  # 20,000 * 10 * 1.5
+    assert res.night_premium_pay == 40_000  # 20,000 * 4 * 0.5
+    # Holiday: 8h * 1.5 + 2h * 2.0 = 240,000 + 80,000 = 320,000
+    assert res.holiday_pay == 320_000
+    assert res.gross_pay == 3_860_000
+    # 2026 KR employee rates: pension 4.75%, health 3.595%, LTC 13.14% of health, emp 0.90%
+    assert res.deductions["national_pension"] == 183_350
+    assert res.deductions["health_insurance"] == 138_767
+    assert res.deductions["long_term_care"] == 18_234
+    assert res.deductions["employment_insurance"] == 34_740
+    assert res.net_pay_before_income_tax == res.gross_pay - res.total_deductions
+
+
+def test_kr_weekly_52h_cap_reject() -> None:
+    res = calculate_and_validate_payroll(
+        PayrollInput(
+            country="KR",
+            year=2026,
+            hourly_wage=Decimal("15000"),
+            weekly_overtime_hours=Decimal("14"),
+        )
+    )
+    assert res.verdict == "REJECT"
+    assert any(v.code == "WEEKLY_OVERTIME_CAP_EXCEEDED" for v in res.violations)
+
+
+def test_jp_tokyo_minimum_wage_2025_vs_2026_transition() -> None:
+    # 1,250 JPY is valid in 2025 Tokyo (1,226) but illegal in 2026 Tokyo (1,280)
+    res_2025 = calculate_and_validate_payroll(
+        PayrollInput(country="JP", year=2025, hourly_wage=Decimal("1250"))
+    )
+    res_2026 = calculate_and_validate_payroll(
+        PayrollInput(country="JP", year=2026, hourly_wage=Decimal("1250"))
+    )
+    assert res_2025.verdict == "ALLOW"
+    assert res_2026.verdict == "REJECT"
+    assert any(v.code == "MIN_WAGE_VIOLATION" for v in res_2026.violations)
+
+
+def test_jp_article36_and_60h_tier_overtime_math() -> None:
+    # 70h OT without special clause -> REJECT
+    no_special = calculate_and_validate_payroll(
+        PayrollInput(
+            country="JP",
+            year=2026,
+            hourly_wage=Decimal("2000"),
+            overtime_hours=Decimal("70"),
+            has_special_article36=False,
+        )
+    )
+    assert no_special.verdict == "REJECT"
+    assert any(v.code == "ARTICLE36_STANDARD_CAP_EXCEEDED" for v in no_special.violations)
+
+    # 70h OT with special clause + 10h night -> ALLOW; 60h@1.25x + 10h@1.50x + 10h@0.25x
+    with_special = calculate_and_validate_payroll(
+        PayrollInput(
+            country="JP",
+            year=2026,
+            hourly_wage=Decimal("2000"),
+            regular_hours=Decimal("160"),
+            overtime_hours=Decimal("70"),
+            night_hours=Decimal("10"),
+            age=45,
+            has_special_article36=True,
+        )
+    )
+    assert with_special.verdict == "ALLOW"
+    assert with_special.base_pay == 320_000
+    assert with_special.overtime_pay == 180_000  # 60*2500 + 10*3000
+    assert with_special.night_premium_pay == 5_000  # 10*500
+    assert with_special.deductions["nursing_care"] > 0  # age 45 (40-64)
+    assert with_special.deductions["childcare_support"] > 0  # 2026 new rate
+
+    # Hard cap: overtime + holiday >= 100h is illegal even WITH special clause
+    hard_cap = calculate_and_validate_payroll(
+        PayrollInput(
+            country="JP",
+            year=2026,
+            hourly_wage=Decimal("2000"),
+            overtime_hours=Decimal("90"),
+            holiday_hours=Decimal("10"),
+            has_special_article36=True,
+        )
+    )
+    assert hard_cap.verdict == "REJECT"
+    assert any(v.code == "MONTHLY_HARD_CAP_EXCEEDED" for v in hard_cap.violations)
+
+
+def test_local_statutes_and_egov_parser() -> None:
+    kr_hits = search_local_statutes("연장", country="KR")
+    jp_hits = search_local_statutes("60時間", country="JP")
+    assert any(h["code"] == "KR_LSA_53" for h in kr_hits)
+    assert any(h["code"] == "JP_LSA_37" for h in jp_hits)
+
+    sample_egov = {
+        "laws": [
+            {
+                "law_info": {"law_id": "322AC0000000049", "law_num": "昭和二十二年法律第四十九号"},
+                "current_revision_info": {
+                    "law_title": "労働基準法",
+                    "abbrev": "労基法",
+                    "category": "労働",
+                    "amendment_enforcement_date": "2026-07-17",
+                    "current_revision_status": "CurrentEnforced",
+                },
+            }
+        ]
+    }
+    parsed = parse_egov_law_response(sample_egov)
+    assert len(parsed) == 1
+    assert parsed[0]["law_id"] == "322AC0000000049"
+    assert parsed[0]["source"] == "jp_egov_law_api_v2"

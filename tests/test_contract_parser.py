@@ -86,6 +86,18 @@ def test_parse_synthetic_kr_offer_letter_and_min_wage_reject() -> None:
     assert "010-9999-8888" not in res.redacted_preview
     assert "NAME" in res.redacted_pii_types and "PHONE" in res.redacted_pii_types
 
+    # Also verify multi-line PDF table layout (label, annual amount, monthly parenthetical on separate lines)
+    multiline_kr = (
+        "2026 Offer\n통상급\n46,800,000 원\n( 3,900,000원/월)\n"
+        "식비\n2,400,000 원\n( 200,000원/월)\n"
+        "출퇴근보조비\n1,200,000 원\n( 100,000원/월)\n"
+        "명절효도비/하계휴가비\n300,000 원\n( 25,000원/월)"
+    )
+    ml = parse_contract_text(multiline_kr)
+    assert ml.monthly_gross_fixed == 4_225_000
+    assert ml.non_taxable_meal_monthly == 200_000
+    assert ml.total_deductions == 391_125
+
     # Below 2026 KR minimum wage (10,320 KRW) -> REJECT
     illegal_kr = "2026 근로계약서\n시급: 9,500원"
     bad = parse_contract_text(illegal_kr)

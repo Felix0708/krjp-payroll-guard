@@ -131,10 +131,10 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
     other_fixed = 0
 
     if country == "KR":
-        # Prefer explicit monthly parenthetical under 통상급/기본급, e.g. "통상급 46,800,000원 (3,900,000원/월)"
+        # Prefer explicit monthly parenthetical under 통상급/기본급 (tolerate multi-line PDF table layout without crossing rows)
         monthly_base = _extract_amount(
             [
-                r"(?:통상급|기본급)[^\n]{0,40}\n?\s*\(\s*([\d,]{6,9})\s*원\s*/\s*월\s*\)",
+                r"(?:통상급|기본급)[\s\d,원:/-]{0,40}\(\s*([\d,]{6,9})\s*원\s*/\s*월\s*\)",
                 r"(?:월\s*통상급|월\s*기본급|통상급|기본급)\s*[:：]?\s*([\d,]{6,8})\s*원\s*/\s*월",
             ],
             redacted,
@@ -152,27 +152,40 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
 
         meal_monthly = _extract_amount(
             [
-                r"(?:식비|식대)[^\n]{0,30}\n?\s*\(\s*([\d,]{5,7})\s*원\s*/\s*월\s*\)",
+                r"(?:식비|식대)[\s\d,원:/-]{0,40}\(\s*([\d,]{5,7})\s*원\s*/\s*월\s*\)",
                 r"(?:식비|식대)\s*[:：]?\s*([\d,]{5,7})\s*원\s*/\s*월",
             ],
             redacted,
         )
+        if meal_monthly is None:
+            meal_annual = _extract_amount([r"(?:식비|식대)\s*[:：]?\s*([\d,]{6,8})\s*원"], redacted)
+            if meal_annual is not None:
+                meal_monthly = round(meal_annual / 12) if meal_annual >= 1_200_000 else meal_annual
         if meal_monthly is not None:
             non_taxable_meal = min(meal_monthly, 200_000)
 
         commute = _extract_amount(
             [
-                r"출퇴근보조비[^\n]{0,30}\n?\s*\(\s*([\d,]{4,7})\s*원\s*/\s*월\s*\)",
+                r"출퇴근보조비[\s\d,원:/-]{0,40}\(\s*([\d,]{4,7})\s*원\s*/\s*월\s*\)",
                 r"출퇴근보조비\s*[:：]?\s*([\d,]{4,7})\s*원\s*/\s*월",
             ],
             redacted,
         )
+        if commute is None:
+            commute_annual = _extract_amount([r"출퇴근보조비\s*[:：]?\s*([\d,]{6,8})\s*원"], redacted)
+            if commute_annual is not None:
+                commute = round(commute_annual / 12) if commute_annual >= 600_000 else commute_annual
+
         holiday_monthly = _extract_amount(
             [
-                r"(?:명절효도비|하계휴가비)[^\n]{0,30}\n?\s*\(\s*([\d,]{4,7})\s*원\s*/\s*월\s*\)",
+                r"(?:명절효도비(?:/하계휴가비)?|하계휴가비)[\s\d,원:/-]{0,40}\(\s*([\d,]{4,7})\s*원\s*/\s*월\s*\)",
             ],
             redacted,
         )
+        if holiday_monthly is None:
+            holiday_annual = _extract_amount([r"(?:명절효도비|하계휴가비)[^\d]{0,20}([\d,]{5,7})\s*원"], redacted)
+            if holiday_annual is not None:
+                holiday_monthly = round(holiday_annual / 12) if holiday_annual >= 240_000 else holiday_annual
         other_fixed = (commute or 0) + (holiday_monthly or 0)
     else:
         monthly_base = _extract_amount(

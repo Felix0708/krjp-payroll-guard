@@ -83,6 +83,7 @@ def redact_pii(text: str) -> tuple[str, list[str]]:
         ("PHONE", r"\b0(?:1[016789]|[2-9]0)-\d{3,4}-\d{4}\b", "[REDACTED_PHONE]"),
         ("NAME", r"(성명\s*[:：]\s*)([가-힣A-Za-z]{2,20})", r"\1[REDACTED_NAME]"),
         ("NAME", r"(氏名\s*[:：]\s*)([^\s\n]{2,20})", r"\1[REDACTED_NAME]"),
+        ("NAME", r"(と\s+)([^\n（(]{2,24})(\s*[（(]以下[「『]乙[」』])", r"\1[REDACTED_NAME]\3"),
         ("NAME", r"\b([가-힣]{2,4})(\s*님(?:과|께|의|은|는|이|에게)?)", r"[REDACTED_NAME]\2"),
         ("NAME", r"([一-龥ぁ-んァ-ヶ]{2,10})(\s*様)", r"[REDACTED_NAME]\2"),
     ]
@@ -198,8 +199,25 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
             annual_jp = _extract_amount([r"(?:年俸|想定年収)\s*[:：]?\s*([\d,]{6,9})\s*円"], redacted)
             if annual_jp is not None:
                 monthly_base = round(annual_jp / 12) if annual_jp >= 1_200_000 else annual_jp
-        commute_jp = _extract_amount([r"(?:通勤手当|交通費)\s*[:：]?\s*([\d,]{4,6})\s*円"], redacted)
-        other_fixed = commute_jp or 0
+
+        # Generically sum additional fixed monthly allowances ("X,XXX 円/月" or "円／月") without hardcoding company names
+        monthly_yen_amounts = [
+            _parse_int(m)
+            for m in re.findall(r"([\d,]{3,7})\s*円\s*[／/]\s*月", redacted)
+        ]
+        if monthly_base is not None and monthly_yen_amounts:
+            skipped_base = False
+            extras = 0
+            for amt in monthly_yen_amounts:
+                if amt == monthly_base and not skipped_base:
+                    skipped_base = True
+                    continue
+                if amt < monthly_base:
+                    extras += amt
+            other_fixed = extras
+        if other_fixed == 0:
+            commute_jp = _extract_amount([r"(?:通勤手当|交通費)\s*[:：]?\s*([\d,]{4,6})\s*円"], redacted)
+            other_fixed = commute_jp or 0
 
     if explicit_hourly is not None:
         hourly_wage = explicit_hourly

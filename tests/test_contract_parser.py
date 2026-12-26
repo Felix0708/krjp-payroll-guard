@@ -107,19 +107,24 @@ def test_parse_synthetic_kr_offer_letter_and_min_wage_reject() -> None:
 
 def test_parse_synthetic_jp_contract() -> None:
     synthetic_jp = """
-    労働条件通知書 (2026年・東京都)
-    氏名: 佐藤仮想
-    佐藤仮想 様
-    基本給: 320,000円
-    通勤手当: 15,000円
+    2025年8月14日
+    雇用契約書
+    サンプル株式会社(以下「甲」と言う)と テスト タロウ（以下「乙」と言う）は契約を締結する。
+    就業場所: 東京都港区
+    基本給 320,000 円／月
+    ワーク支援金 4,000 円／月
+    自己成長支援金 10,000 円／月
     """
     res = parse_contract_text(synthetic_jp)
     assert res.country == "JP"
-    assert res.year == 2026
+    assert res.year == 2025
     assert res.monthly_base_pay == 320_000
+    assert res.other_fixed_monthly == 14_000
+    assert res.monthly_gross_fixed == 334_000
     assert res.derived_hourly_wage == 2_000
     assert res.verdict == "ALLOW"
-    assert "佐藤仮想" not in res.redacted_preview
+    assert "NAME" in res.redacted_pii_types
+    assert "テスト タロウ" not in res.redacted_preview
 
 
 def test_pdf_upload_endpoint_and_error_guards(tmp_path: Path) -> None:

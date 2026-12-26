@@ -31,7 +31,8 @@ User (KR / JP, Multi-Turn)
 - `src/krjp_payroll_guard/providers.py` — Unified `LLMProvider` protocol (`MockLLMProvider`, `CLIProvider[agy|codex|claude]`, `OllamaProvider`, `RoutedLLMProvider`).
 - `src/krjp_payroll_guard/graph.py` — Multi-turn LangGraph agent with `preflight_guard`, `hitl_approval` (`interrupt()` / `Command(resume=...)`), and runtime-only token minting (LLM never holds the HMAC secret).
 - `src/krjp_payroll_guard/eval_harness.py` — 12-case bilingual (KR/JP) Eval Harness and quantitative benchmark runner.
-- `src/krjp_payroll_guard/web_app.py` — Zero-build Starlette + single-HTML interactive Web UI (provider switching, bilingual presets, inline HITL Approve/Reject card, live telemetry & SQLite ledger).
+- `src/krjp_payroll_guard/contract_parser.py` — In-memory KR/JP offer-letter & employment contract PDF parser (`pypdf`, zero disk persistence) with automatic PII redaction (names, RRN, phones, emails) and instant statutory verification.
+- `src/krjp_payroll_guard/web_app.py` — Zero-build Starlette + single-HTML interactive Web UI (provider switching, in-memory PDF contract upload with PII shield, bilingual presets, inline HITL Approve/Reject card, live telemetry & SQLite ledger).
 - `.github/workflows/ci.yml` — GitHub Actions CI running the full `pytest` suite and 12-case deterministic Eval Harness on every push/PR.
 
 ## Measured Benchmark Results

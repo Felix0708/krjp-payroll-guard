@@ -16,6 +16,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
+from krjp_payroll_guard.contract_parser import ContractParseError, parse_contract_pdf
 from krjp_payroll_guard.eval_harness import build_provider_profile
 from krjp_payroll_guard.graph import READONLY_TOOLS, WRITE_TOOLS, build_payroll_agent
 from krjp_payroll_guard.providers import check_cli_status
@@ -109,6 +110,16 @@ HTML_PAGE = """<!doctype html>
     border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
   }
   .hitl-card h4 { margin: 0; color: #fcd34d; font-size: 14px; }
+  .contract-card {
+    align-self: stretch; background: rgba(34,197,94,.08); border: 1.5px solid var(--green);
+    border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px;
+  }
+  .contract-card.reject { background: rgba(239,68,68,.08); border-color: var(--red); }
+  .contract-card h4 { margin: 0; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .contract-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .contract-kv { background: #0a0f1d; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .contract-kv span { display: block; font-size: 11px; color: var(--muted); }
+  .contract-kv strong { font-size: 13px; }
   .hitl-card pre {
     margin: 0; padding: 10px; border-radius: 8px; background: #0a0f1d; font-size: 12px;
     overflow-x: auto; border: 1px solid var(--border); color: #cbd5e1;
@@ -168,7 +179,9 @@ HTML_PAGE = """<!doctype html>
     </div>
 
     <form id="chat-form" class="composer">
-      <input id="chat-input" type="text" placeholder="예: 일본 2026년 도쿄 시급 2000엔, 월 연장 70시간(특별조항 있음) 급여 계산해 줘" autocomplete="off" />
+      <input id="pdf-input" name="pdf_file" type="file" accept="application/pdf,.pdf" hidden />
+      <button id="pdf-btn" type="button" title="근로계약서/오퍼레터 PDF 분석 (메모리 전용 · PII 자동 마스킹 · 디스크 미저장)">PDF 계약서</button>
+      <input id="chat-input" name="chat_message" type="text" placeholder="예: 일본 2026년 도쿄 시급 2000엔, 월 연장 70시간(특별조항 있음) 급여 계산해 줘" autocomplete="off" />
       <button id="send-btn" class="primary" type="submit">전송</button>
     </form>
   </section>
@@ -192,6 +205,8 @@ const messagesEl = document.getElementById("messages");
 const profileEl = document.getElementById("profile");
 const inputEl = document.getElementById("chat-input");
 const sendBtn = document.getElementById("send-btn");
+const pdfBtn = document.getElementById("pdf-btn");
+const pdfInput = document.getElementById("pdf-input");
 const threadLabel = document.getElementById("thread-label");
 const telemetryWrap = document.getElementById("telemetry-wrap");
 const ledgerWrap = document.getElementById("ledger-wrap");
@@ -320,6 +335,60 @@ async function sendMessage(text) {
     sendBtn.disabled = false;
   }
 }
+
+function renderContractCard(c) {
+  const card = document.createElement("div");
+  card.className = "contract-card" + (c.verdict === "REJECT" ? " reject" : "");
+  const piiText = (c.redacted_pii_types && c.redacted_pii_types.length)
+    ? "PII 마스킹: " + c.redacted_pii_types.join(", ")
+    : "PII 미감지";
+  const cur = c.currency;
+  card.innerHTML = `
+    <h4>
+      <span>PDF 계약서 법령·급여 분석 (${c.country} ${c.year})</span>
+      <span class="badge ${c.verdict === 'ALLOW' ? 'ok' : 'warn'}">${c.verdict}</span>
+      <span class="badge ro">메모리 전용 · 디스크 미저장</span>
+      <span class="badge rw">${piiText}</span>
+    </h4>
+    <div class="contract-grid">
+      <div class="contract-kv"><span>월 세전 고정급</span><strong>${Number(c.monthly_gross_fixed || 0).toLocaleString()} ${cur}</strong></div>
+      <div class="contract-kv"><span>월 기본/통상급</span><strong>${Number(c.monthly_base_pay || 0).toLocaleString()} ${cur}</strong></div>
+      <div class="contract-kv"><span>비과세 식비</span><strong>${Number(c.non_taxable_meal_monthly || 0).toLocaleString()} ${cur}</strong></div>
+      <div class="contract-kv"><span>환산 통상시급 (${c.standard_monthly_hours}h)</span><strong>${Number(c.derived_hourly_wage).toLocaleString()} ${cur}</strong></div>
+      <div class="contract-kv"><span>사회보험 공제 합계</span><strong>${Number(c.total_deductions).toLocaleString()} ${cur}</strong></div>
+      <div class="contract-kv"><span>사회보험 공제 후 (소득세 전)</span><strong>${Number(c.net_pay_before_income_tax).toLocaleString()} ${cur}</strong></div>
+    </div>
+    <div class="hitl-actions">
+      <button type="button" class="primary run-sim-btn">이 조건으로 연장·야간 수당 시뮬레이션 실행</button>
+      <span style="font-size:11px;color:var(--muted)">민감 문서는 상단 Provider를 ollama-routed(오프라인)로 선택해 질문하세요.</span>
+    </div>
+  `;
+  card.querySelector(".run-sim-btn").onclick = () => sendMessage(c.suggested_prompt);
+  messagesEl.appendChild(card);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  inputEl.value = c.suggested_prompt;
+}
+
+pdfBtn.addEventListener("click", () => pdfInput.click());
+pdfInput.addEventListener("change", async () => {
+  const file = pdfInput.files && pdfInput.files[0];
+  if (!file) return;
+  pdfBtn.disabled = true;
+  appendMsg("system", `PDF 분석 중 (${file.name} — 메모리 전용 처리, 디스크 미저장)...`);
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("/api/upload-contract", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "PDF 분석 실패");
+    renderContractCard(data);
+  } catch (err) {
+    appendMsg("system", "PDF 분석 오류: " + err.message);
+  } finally {
+    pdfInput.value = "";
+    pdfBtn.disabled = false;
+  }
+});
 
 document.getElementById("chat-form").addEventListener("submit", e => {
   e.preventDefault();
@@ -494,6 +563,18 @@ def create_web_app(
             }
         )
 
+    async def upload_contract(request: Request) -> JSONResponse:
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            return JSONResponse({"error": "PDF file field 'file' is required"}, status_code=400)
+        raw_bytes = await upload.read()
+        try:
+            summary = parse_contract_pdf(raw_bytes)
+        except ContractParseError as exc:
+            return JSONResponse({"error": exc.message, "error_code": exc.code}, status_code=400)
+        return JSONResponse(summary.model_dump())
+
     return Starlette(
         routes=[
             Route("/", index),
@@ -501,6 +582,7 @@ def create_web_app(
             Route("/api/ledger", ledger),
             Route("/api/chat", chat, methods=["POST"]),
             Route("/api/resume", resume, methods=["POST"]),
+            Route("/api/upload-contract", upload_contract, methods=["POST"]),
         ]
     )
 

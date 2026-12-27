@@ -206,6 +206,18 @@ class AgentState(TypedDict):
     final_response: str
 
 
+def _last_calc_args(messages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Find the latest calculate_payroll/validate_payroll_compliance args in conversation state."""
+    for msg in reversed(messages):
+        if msg.get("role") == "assistant" and msg.get("tool_calls"):
+            for tc in msg["tool_calls"]:
+                if tc.get("name") in ("calculate_payroll", "validate_payroll_compliance"):
+                    args = tc.get("arguments") or {}
+                    if args.get("hourly_wage") is not None:
+                        return dict(args)
+    return {}
+
+
 def _normalize_adjustment_args(args: dict[str, Any]) -> dict[str, Any]:
     return {
         "employee_id": str(args.get("employee_id", "EMP-UNKNOWN")),
@@ -311,7 +323,12 @@ def build_payroll_agent(
         idem_key = f"lg-{uuid.uuid4().hex[:16]}"
 
         if call["name"] == "submit_payroll_adjustment":
-            if call["arguments"].get("hourly_wage") is None:
+            merged_args = dict(call["arguments"])
+            if merged_args.get("hourly_wage") is None:
+                prior_calc = _last_calc_args(state.get("messages") or [])
+                if prior_calc:
+                    merged_args = {**prior_calc, **{k: v for k, v in merged_args.items() if v is not None}}
+            if merged_args.get("hourly_wage") is None:
                 invalid = {
                     "status": "BLOCKED",
                     "error_code": "INVALID_ARGUMENTS",
@@ -324,7 +341,7 @@ def build_payroll_agent(
                     "pending_idempotency_key": idem_key,
                     "preflight_blocked": invalid,
                 }
-            norm = _normalize_adjustment_args(call["arguments"])
+            norm = _normalize_adjustment_args(merged_args)
             verdict = await bridge.call_readonly(
                 "validate_payroll_compliance",
                 {

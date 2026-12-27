@@ -176,3 +176,69 @@ async def test_langgraph_with_real_stdio_mcp_subprocesses(tmp_path: Path) -> Non
     )
     assert "[COMMITTED]" in done["final_response"]
     assert GuardedWriteStore(db_path).count_adjustments() == 1
+
+
+@pytest.mark.asyncio
+async def test_multiturn_write_inherits_prior_calc_when_llm_omits_hourly_wage(tmp_path: Path) -> None:
+    """Reproduce small-LLM behavior where turn 2 submit omits hourly_wage; preflight inherits turn 1 calc."""
+    from krjp_payroll_guard.providers import LLMResponse, ToolCall
+
+    class OmittingWriteProvider:
+        def generate(self, messages, tools):
+            last = messages[-1]
+            if last["role"] == "tool":
+                return LLMResponse(content=f"DONE: {last['content']}", tool_calls=[], provider="stub", model="stub-7b")
+            text = last["content"]
+            if "반영" in text:
+                return LLMResponse(
+                    content="",
+                    tool_calls=[ToolCall(name="submit_payroll_adjustment", arguments={"employee_id": "EMP-KR-01"})],
+                    provider="stub",
+                    model="stub-7b",
+                )
+            return LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCall(
+                        name="calculate_payroll",
+                        arguments={
+                            "country": "KR",
+                            "year": 2026,
+                            "hourly_wage": 18660,
+                            "regular_hours": 209,
+                            "overtime_hours": 10,
+                            "weekly_overtime_hours": 10,
+                            "night_hours": 4,
+                        },
+                    )
+                ],
+                provider="stub",
+                model="stub-7b",
+            )
+
+    db_path = tmp_path / "inherit_turn1.sqlite3"
+    agent = build_payroll_agent(
+        provider=OmittingWriteProvider(),
+        db_path=db_path,
+        approval_secret=GRAPH_SECRET,
+    )
+    cfg = {"configurable": {"thread_id": "thread-inherit-1"}}
+
+    await agent.ainvoke(
+        {"messages": [{"role": "user", "content": "한국 2026년 시급 18660원, 기본 209시간, 연장 10시간, 야간 4시간 급여 계산해 줘"}]},
+        config=cfg,
+    )
+    paused = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": "방금 계산한 내용 그대로 EMP-KR-01 급여 조정 반영해 줘"}]},
+        config=cfg,
+    )
+    assert "__interrupt__" in paused
+    intr = paused["__interrupt__"][0].value
+    assert intr["arguments"]["employee_id"] == "EMP-KR-01"
+    assert intr["arguments"]["hourly_wage"] == 18660.0
+    assert intr["arguments"]["regular_hours"] == 209.0
+    assert intr["arguments"]["night_hours"] == 4.0
+
+    done = await agent.ainvoke(Command(resume={"approved": True, "actor": "hr-kr"}), config=cfg)
+    assert "COMMITTED" in done["final_response"]
+    assert GuardedWriteStore(db_path).count_adjustments() == 1

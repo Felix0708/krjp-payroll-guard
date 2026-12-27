@@ -213,6 +213,11 @@ HTML_PAGE = """<!doctype html>
   .msg.assistant ul { margin: 4px 0 8px; padding-left: 18px; }
   .msg.assistant ul:last-child { margin-bottom: 0; }
   .msg.assistant li { margin: 3px 0; }
+  .msg.assistant li.md-group {
+    list-style: none; margin: 10px 0 4px -18px; font-weight: 700; color: var(--text);
+  }
+  .msg.assistant li.md-group:first-child { margin-top: 2px; }
+  .msg.assistant li.md-sub { margin-left: 16px; list-style-type: circle; color: var(--text-2); }
   .msg.assistant code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
     background: var(--surface-soft); padding: 1px 5px; border-radius: 5px; color: #1e3a8a;
@@ -694,13 +699,21 @@ function renderSafeMarkdown(raw) {
   let inList = false;
   for (const line of lines) {
     const heading = line.match(/^\\s*#{1,4}\\s+(.*)$/);
-    const bullet = line.match(/^\\s*[-*•]\\s+(.*)$/);
+    const bullet = line.match(/^(\\s*)[-*•]\\s+(.*)$/);
     if (heading) {
       if (inList) { out.push("</ul>"); inList = false; }
       out.push(`<h4>${formatInlineMd(heading[1])}</h4>`);
     } else if (bullet) {
       if (!inList) { out.push("<ul>"); inList = true; }
-      out.push(`<li>${formatInlineMd(bullet[1])}</li>`);
+      const indent = bullet[1].length;
+      const body = bullet[2].trim();
+      if (indent >= 2) {
+        out.push(`<li class="md-sub">${formatInlineMd(body)}</li>`);
+      } else if (/[:：]$/.test(body)) {
+        out.push(`<li class="md-group">${formatInlineMd(body.replace(/[:：]$/, ""))}</li>`);
+      } else {
+        out.push(`<li>${formatInlineMd(body)}</li>`);
+      }
     } else {
       if (inList) { out.push("</ul>"); inList = false; }
       const trimmed = line.trim();

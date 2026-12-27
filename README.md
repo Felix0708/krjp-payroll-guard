@@ -1,6 +1,6 @@
 # krjp-payroll-guard
 
-**한국어** | **[日本語](#日本語)**
+**한국어** | **[日本語](#日本語)** | **[Live Demo (Render)](https://krjp-payroll-guard.onrender.com)**
 
 한국·일본 공식 근로기준법 및 2025/2026 급여·사회보험 산식을 기반으로 동작하는 **안전 제어형 HR/급여 AI 에이전트**입니다.  
 **LangGraph(멀티턴 + HITL `interrupt()`)**, **MCP 2.x 읽기/쓰기 서버 물리 분리**, **단기 HMAC 승인 토큰 + SQLite Idempotency**, **메모리 전용 PII 마스킹 PDF 계약서 분석**, **정량 평가 하네스(Mock · CLI · 로컬 Ollama)** 를 하나의 일관된 구조로 구현했습니다.
@@ -104,7 +104,7 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 
 ## 日本語
 
-**[한국어](#한국어)** | **日本語**
+**[한국어](#한국어)** | **日本語** | **[Live Demo (Render)](https://krjp-payroll-guard.onrender.com)**
 
 日本および韓国の公式労働基準法・2025/2026年給与および社会保険料率に基づき、AIエージェントによる計算ミスや違法な給与処理を防ぐ **安全制御型 HR・給与コンプライアンス AIエージェント** です。  
 **LangGraph（マルチターン＋HITL `interrupt()`）**、**MCP 2.x 読み取り／書き込みサーバーの物理分離**、**短期 HMAC 承認トークン＋SQLite 冪等性制御**、**インメモリ PII マスキング付き契約書 PDF 解析**、**定量評価ハーネス（Mock・CLI・ローカル Ollama）** を一貫した設計で実装しています。

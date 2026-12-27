@@ -211,3 +211,23 @@ def test_kr_and_jp_tax_optimization_and_abuse_guardrails() -> None:
     )
     assert jp_bad.verdict == "REJECT"
     assert jp_bad.violations[0].code == "TAX_EXEMPT_CAP_EXCEEDED"
+
+
+def test_kr_and_jp_statutory_pension_caps_and_estimated_net_pay() -> None:
+    # KR 2026: monthly gross 10,000,000 KRW -> pension capped at 6,590,000 * 4.75% = 313,025 KRW
+    kr_high = calculate_and_validate_payroll(
+        PayrollInput(country="KR", year=2026, hourly_wage=Decimal("62500"), regular_hours=Decimal("160"))
+    )
+    assert kr_high.gross_pay == 10_000_000
+    assert kr_high.deductions["national_pension"] == 313_025
+    assert kr_high.estimated_income_tax > 0
+    assert kr_high.estimated_net_pay == kr_high.net_pay_before_income_tax - kr_high.estimated_income_tax
+
+    # JP 2026: monthly gross 800,000 JPY -> pension capped at 650,000 * 9.15% = 59,475 JPY
+    jp_high = calculate_and_validate_payroll(
+        PayrollInput(country="JP", year=2026, hourly_wage=Decimal("5000"), regular_hours=Decimal("160"))
+    )
+    assert jp_high.gross_pay == 800_000
+    assert jp_high.deductions["employees_pension"] == 59_475
+    assert jp_high.estimated_income_tax > 0
+    assert jp_high.estimated_net_pay == jp_high.net_pay_before_income_tax - jp_high.estimated_income_tax

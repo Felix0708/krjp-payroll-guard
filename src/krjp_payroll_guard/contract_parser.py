@@ -46,6 +46,8 @@ class ParsedContractSummary(BaseModel):
     estimated_deductions: dict[str, int] = Field(default_factory=dict)
     total_deductions: int = 0
     net_pay_before_income_tax: int = 0
+    estimated_income_tax: int = 0
+    estimated_net_pay: int = 0
     redacted_pii_types: list[str] = Field(default_factory=list)
     redacted_preview: str = ""
     suggested_prompt: str = ""
@@ -269,10 +271,14 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
         deductions = taxable_calc.deductions
         total_ded = taxable_calc.total_deductions
         net_before_tax = monthly_gross_fixed - total_ded
+        est_tax = taxable_calc.estimated_income_tax
+        est_net = max(0, net_before_tax - est_tax)
     else:
         deductions = calc.deductions
         total_ded = calc.total_deductions
         net_before_tax = monthly_gross_fixed - total_ded
+        est_tax = calc.estimated_income_tax
+        est_net = max(0, net_before_tax - est_tax)
 
     if country == "KR":
         suggested = f"한국 {year}년 시급 {hourly_wage}원, 기본 {std_hours}시간, 연장 10시간, 야간 4시간 급여 계산해 줘"
@@ -320,6 +326,8 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
         estimated_deductions=deductions,
         total_deductions=total_ded,
         net_pay_before_income_tax=net_before_tax,
+        estimated_income_tax=est_tax,
+        estimated_net_pay=est_net,
         redacted_pii_types=pii_types,
         redacted_preview="\n".join(preview_lines)[:320],
         suggested_prompt=suggested,

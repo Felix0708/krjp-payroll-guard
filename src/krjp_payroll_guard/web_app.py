@@ -206,7 +206,31 @@ HTML_PAGE = """<!doctype html>
   .msg.assistant {
     align-self: flex-start; background: var(--surface); border: 1px solid var(--border);
     border-bottom-left-radius: 5px; box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+    white-space: normal;
   }
+  .msg.assistant p { margin: 0 0 8px; }
+  .msg.assistant p:last-child { margin-bottom: 0; }
+  .msg.assistant ul { margin: 4px 0 8px; padding-left: 18px; }
+  .msg.assistant ul:last-child { margin-bottom: 0; }
+  .msg.assistant li { margin: 3px 0; }
+  .msg.assistant code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+    background: var(--surface-soft); padding: 1px 5px; border-radius: 5px; color: #1e3a8a;
+  }
+  .msg.assistant strong { color: var(--text); font-weight: 700; }
+  .msg.typing {
+    align-self: flex-start; background: var(--surface); border: 1px solid var(--border);
+    border-bottom-left-radius: 5px; color: var(--muted); font-size: 13px;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .typing-dots { display: inline-flex; gap: 4px; }
+  .typing-dots i {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--blue); opacity: .35;
+    animation: pulseDot 1.2s infinite ease-in-out;
+  }
+  .typing-dots i:nth-child(2) { animation-delay: .2s; }
+  .typing-dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulseDot { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
   .msg.system {
     align-self: center; font-size: 12px; color: var(--muted); background: var(--surface-soft);
     padding: 5px 12px; border-radius: 999px;
@@ -440,9 +464,10 @@ const I18N = {
     kvMeal: "비과세 식비",
     kvHourly: h => `환산 통상시급 (${h}h)`,
     kvDed: "예상 사회보험 공제",
-    kvNet: "사회보험 공제 후 (소득세 전)",
+    kvNet: "예상 실수령액 (세후 추정)",
     kvTaxNow: "현재 비과세 연 절감 (추정)",
     kvTaxAdd: "추가 합법 절세 가능 (연)",
+    typingText: "법령 확인 및 산식 계산 중...",
     runSimBtn: "이 조건으로 연장·야간 수당 계산해 보기",
     runTaxBtn: "추가 절세 시뮬레이션 해보기",
     simHintLocal: "상단에서 <strong>내 맥북 오프라인 AI</strong>를 고르면 외부 전송 없이 질문할 수 있어요.",
@@ -518,9 +543,10 @@ const I18N = {
     kvMeal: "非課税食事手当",
     kvHourly: h => `換算時給 (${h}h)`,
     kvDed: "社会保険料控除（推計）",
-    kvNet: "社会保険控除後（所得税前）",
+    kvNet: "手取り目安（所得税・住民税後）",
     kvTaxNow: "現在の非課税節税（年推計）",
     kvTaxAdd: "追加節税ポテンシャル（年）",
+    typingText: "法令確認・給与計算を実行中...",
     runSimBtn: "この条件で残業・深夜手当をシミュレーション",
     runTaxBtn: "追加節税をシミュレーション",
     simHintLocal: "上部の <strong>ローカルオフライン AI</strong> を選ぶと外部送信なしで質問できます。",
@@ -643,10 +669,62 @@ function applyLanguage(lang) {
   renderLedger(latestLedger);
 }
 
+function escapeHtml(raw) {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatInlineMd(escaped) {
+  return escaped
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+
+function renderSafeMarkdown(raw) {
+  const lines = escapeHtml(raw).split(/\r?\n/);
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (bullet) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push(`<li>${formatInlineMd(bullet[1])}</li>`);
+    } else {
+      if (inList) { out.push("</ul>"); inList = false; }
+      const trimmed = line.trim();
+      if (trimmed) out.push(`<p>${formatInlineMd(trimmed)}</p>`);
+    }
+  }
+  if (inList) out.push("</ul>");
+  return out.join("") || `<p>${escapeHtml(raw)}</p>`;
+}
+
+let typingEl = null;
+function showTyping() {
+  clearTyping();
+  typingEl = document.createElement("div");
+  typingEl.className = "msg typing";
+  typingEl.innerHTML = `<span class="typing-dots"><i></i><i></i><i></i></span><span>${escapeHtml(t().typingText)}</span>`;
+  messagesEl.appendChild(typingEl);
+  scrollBottom();
+}
+function clearTyping() {
+  if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+  typingEl = null;
+}
+
 function appendMsg(role, text) {
   const div = document.createElement("div");
   div.className = "msg " + role;
-  div.textContent = text;
+  if (role === "assistant") {
+    div.innerHTML = renderSafeMarkdown(text);
+  } else {
+    div.textContent = text;
+  }
   messagesEl.appendChild(div);
   scrollBottom();
 }
@@ -721,7 +799,7 @@ function renderContractCard(c) {
       <div class="kv-box"><span>${d.kvMeal}</span><strong>${Number(c.non_taxable_meal_monthly || 0).toLocaleString()} ${cur}</strong></div>
       <div class="kv-box"><span>${d.kvHourly(c.standard_monthly_hours)}</span><strong>${Number(c.derived_hourly_wage).toLocaleString()} ${cur}</strong></div>
       <div class="kv-box"><span>${d.kvDed}</span><strong>${Number(c.total_deductions).toLocaleString()} ${cur}</strong></div>
-      <div class="kv-box"><span>${d.kvNet}</span><strong>${Number(c.net_pay_before_income_tax).toLocaleString()} ${cur}</strong></div>
+      <div class="kv-box"><span>${d.kvNet}</span><strong>${Number(c.estimated_net_pay || c.net_pay_before_income_tax).toLocaleString()} ${cur}</strong></div>
       <div class="kv-box"><span>${d.kvTaxNow}</span><strong>${currentLang === "ja" ? "約" : "약"} ${Number(c.current_annual_tax_saving || 0).toLocaleString()} ${cur}</strong></div>
       <div class="kv-box"><span>${d.kvTaxAdd}</span><strong>+${Number(c.potential_additional_tax_saving || 0).toLocaleString()} ${cur}</strong></div>
     </div>
@@ -780,6 +858,7 @@ function renderHitlCard(intr) {
       statusPill.textContent = approved ? curT.hitlApproved : curT.hitlCancelled;
     }
     appendMsg("system", approved ? curT.resumingApprove : curT.resumingReject);
+    showTyping();
     try {
       const res = await fetch("/api/resume", {
         method: "POST",
@@ -793,11 +872,13 @@ function renderHitlCard(intr) {
         })
       });
       const data = await res.json();
+      clearTyping();
       if (!res.ok) throw new Error(data.error || "Resume failed");
       appendMsg("assistant", data.response);
       renderTelemetry(data.telemetry);
       renderLedger(data.ledger);
     } catch (err) {
+      clearTyping();
       appendMsg("system", curT.errPrefix + err.message);
     } finally {
       sendBtn.disabled = false;
@@ -815,6 +896,7 @@ async function sendMessage(text) {
   appendMsg("user", text);
   inputEl.value = "";
   sendBtn.disabled = true;
+  showTyping();
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -822,6 +904,7 @@ async function sendMessage(text) {
       body: JSON.stringify({ thread_id: threadId, profile: currentProfile(), message: text })
     });
     const data = await res.json();
+    clearTyping();
     if (!res.ok) throw new Error(data.error || "Chat failed");
     renderTelemetry(data.telemetry);
     renderLedger(data.ledger);
@@ -832,6 +915,7 @@ async function sendMessage(text) {
       sendBtn.disabled = false;
     }
   } catch (err) {
+    clearTyping();
     appendMsg("system", t().errPrefix + err.message);
     sendBtn.disabled = false;
   }

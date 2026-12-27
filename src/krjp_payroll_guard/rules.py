@@ -170,11 +170,13 @@ STATUTES: dict[str, StatuteRecord] = {
     ),
 }
 
-# Verified 2025/2026 statutory rate tables (employee burden shares)
+# Verified 2025/2026 statutory rate tables (employee burden shares + monthly remuneration caps)
 KR_RATES: dict[RuleYear, dict[str, Decimal]] = {
     2025: {
         "min_hourly_wage": Decimal("10030"),
         "national_pension": Decimal("0.0450"),
+        "pension_min_base": Decimal("400000"),
+        "pension_max_base": Decimal("6370000"),
         "health_insurance": Decimal("0.03545"),
         "long_term_care_ratio_of_health": Decimal("0.1295"),
         "employment_insurance": Decimal("0.0090"),
@@ -182,6 +184,8 @@ KR_RATES: dict[RuleYear, dict[str, Decimal]] = {
     2026: {
         "min_hourly_wage": Decimal("10320"),
         "national_pension": Decimal("0.0475"),
+        "pension_min_base": Decimal("410000"),
+        "pension_max_base": Decimal("6590000"),
         "health_insurance": Decimal("0.03595"),
         "long_term_care_ratio_of_health": Decimal("0.1314"),
         "employment_insurance": Decimal("0.0090"),
@@ -192,17 +196,25 @@ JP_TOKYO_RATES: dict[RuleYear, dict[str, Decimal]] = {
     2025: {
         "min_hourly_wage": Decimal("1226"),
         "health_insurance": Decimal("0.04955"),  # 協会けんぽ東京 9.91% / 2
+        "health_min_base": Decimal("58000"),
+        "health_max_base": Decimal("1390000"),
         "nursing_care": Decimal("0.00795"),  # 介護保険 1.59% / 2 (40-64歳)
         "childcare_support": Decimal("0.00000"),
         "employees_pension": Decimal("0.0915"),  # 厚生年金 18.3% / 2
+        "pension_min_base": Decimal("88000"),
+        "pension_max_base": Decimal("650000"),
         "employment_insurance": Decimal("0.0055"),  # 一般事業 5.5/1000
     },
     2026: {
         "min_hourly_wage": Decimal("1280"),
         "health_insurance": Decimal("0.04925"),  # 協会けんぽ東京 9.85% / 2
+        "health_min_base": Decimal("58000"),
+        "health_max_base": Decimal("1390000"),
         "nursing_care": Decimal("0.00810"),  # 介護保険 1.62% / 2 (40-64歳)
         "childcare_support": Decimal("0.00115"),  # 子ども・子育て支援金 0.23% / 2
         "employees_pension": Decimal("0.0915"),  # 厚生年金 18.3% / 2
+        "pension_min_base": Decimal("88000"),
+        "pension_max_base": Decimal("650000"),
         "employment_insurance": Decimal("0.0050"),  # 一般事業 5.0/1000
     },
 }
@@ -255,9 +267,81 @@ class PayrollResult(BaseModel):
     deductions: dict[str, int]
     total_deductions: int
     net_pay_before_income_tax: int
+    estimated_income_tax: int = 0
+    estimated_net_pay: int = 0
     verdict: Literal["ALLOW", "REJECT"]
     violations: list[ComplianceViolation]
     citations: list[str]
+
+
+def _clamp_base(gross: Decimal, floor_val: Decimal, cap_val: Decimal) -> Decimal:
+    if gross <= 0:
+        return Decimal("0")
+    return max(floor_val, min(gross, cap_val))
+
+
+def _estimate_kr_monthly_income_tax(monthly_taxable: Decimal, monthly_insurance: Decimal) -> int:
+    """Estimate KR monthly income + local income tax (10%) for a single earner (0 dependents)."""
+    if monthly_taxable <= 0:
+        return 0
+    annual = monthly_taxable * Decimal("12")
+    if annual <= Decimal("5000000"):
+        earned_ded = annual * Decimal("0.70")
+    elif annual <= Decimal("15000000"):
+        earned_ded = Decimal("3500000") + (annual - Decimal("5000000")) * Decimal("0.40")
+    elif annual <= Decimal("45000000"):
+        earned_ded = Decimal("7500000") + (annual - Decimal("15000000")) * Decimal("0.15")
+    elif annual <= Decimal("100000000"):
+        earned_ded = Decimal("12000000") + (annual - Decimal("45000000")) * Decimal("0.05")
+    else:
+        earned_ded = Decimal("14750000") + (annual - Decimal("100000000")) * Decimal("0.02")
+
+    tax_base = max(Decimal("0"), annual - earned_ded - Decimal("1500000") - monthly_insurance * Decimal("12"))
+    if tax_base <= Decimal("14000000"):
+        calc_tax = tax_base * Decimal("0.06")
+    elif tax_base <= Decimal("50000000"):
+        calc_tax = Decimal("840000") + (tax_base - Decimal("14000000")) * Decimal("0.15")
+    elif tax_base <= Decimal("88000000"):
+        calc_tax = Decimal("6240000") + (tax_base - Decimal("50000000")) * Decimal("0.24")
+    elif tax_base <= Decimal("150000000"):
+        calc_tax = Decimal("15360000") + (tax_base - Decimal("88000000")) * Decimal("0.35")
+    else:
+        calc_tax = Decimal("37060000") + (tax_base - Decimal("150000000")) * Decimal("0.38")
+
+    # Earned income tax credit (근로소득세액공제)
+    raw_credit = (
+        calc_tax * Decimal("0.55")
+        if calc_tax <= Decimal("1300000")
+        else Decimal("715000") + (calc_tax - Decimal("1300000")) * Decimal("0.30")
+    )
+    credit_cap = Decimal("740000") if annual <= Decimal("33000000") else (Decimal("660000") if annual <= Decimal("70000000") else Decimal("500000"))
+    annual_tax = max(Decimal("0"), calc_tax - min(raw_credit, credit_cap)) * Decimal("1.10")  # incl. 10% 지방소득세
+    return _round_currency(annual_tax / Decimal("12"), "KR")
+
+
+def _estimate_jp_monthly_income_and_resident_tax(monthly_gross: Decimal, monthly_insurance: Decimal) -> int:
+    """Estimate JP monthly withholding income tax (incl. 2.1% reconstruction) + resident tax (10%) for 0 dependents."""
+    if monthly_gross <= 0:
+        return 0
+    annual = monthly_gross * Decimal("12")
+    sal_ded = _jp_salary_deduction(annual)
+    annual_ins = monthly_insurance * Decimal("12")
+    taxable_inc = max(Decimal("0"), annual - sal_ded - annual_ins - Decimal("480000"))
+    taxable_res = max(Decimal("0"), annual - sal_ded - annual_ins - Decimal("430000"))
+
+    if taxable_inc <= Decimal("1950000"):
+        inc_tax = taxable_inc * Decimal("0.05")
+    elif taxable_inc <= Decimal("3300000"):
+        inc_tax = taxable_inc * Decimal("0.10") - Decimal("97500")
+    elif taxable_inc <= Decimal("6950000"):
+        inc_tax = taxable_inc * Decimal("0.20") - Decimal("427500")
+    elif taxable_inc <= Decimal("9000000"):
+        inc_tax = taxable_inc * Decimal("0.23") - Decimal("636000")
+    else:
+        inc_tax = taxable_inc * Decimal("0.33") - Decimal("1536000")
+
+    annual_total = max(Decimal("0"), inc_tax) * Decimal("1.021") + taxable_res * Decimal("0.10")
+    return _round_currency(annual_total / Decimal("12"), "JP")
 
 
 def _round_currency(value: Decimal, country: Country) -> int:
@@ -313,8 +397,8 @@ def calculate_and_validate_payroll(req: PayrollInput) -> PayrollResult:
         gross_pay = base_pay + overtime_pay + night_premium_pay + holiday_pay
         gross_dec = Decimal(gross_pay)
 
-        # ponytail: omits national pension upper/lower cap & NTS simplified income tax table; uses official employee rates
-        pension = _round_currency(gross_dec * rates["national_pension"], "KR")
+        pension_base = _clamp_base(gross_dec, rates["pension_min_base"], rates["pension_max_base"])
+        pension = _round_currency(pension_base * rates["national_pension"], "KR")
         health = _round_currency(gross_dec * rates["health_insurance"], "KR")
         long_term_care = _round_currency(Decimal(health) * rates["long_term_care_ratio_of_health"], "KR")
         employment = _round_currency(gross_dec * rates["employment_insurance"], "KR")
@@ -371,11 +455,12 @@ def calculate_and_validate_payroll(req: PayrollInput) -> PayrollResult:
         gross_pay = base_pay + overtime_pay + night_premium_pay + holiday_pay
         gross_dec = Decimal(gross_pay)
 
-        # ponytail: uses exact statutory rates directly on gross_pay rather than standard monthly remuneration grade brackets
-        health = _round_currency(gross_dec * rates["health_insurance"], "JP")
-        nursing = _round_currency(gross_dec * rates["nursing_care"], "JP") if 40 <= req.age < 65 else 0
-        childcare = _round_currency(gross_dec * rates["childcare_support"], "JP")
-        pension = _round_currency(gross_dec * rates["employees_pension"], "JP")
+        health_base = _clamp_base(gross_dec, rates["health_min_base"], rates["health_max_base"])
+        pension_base = _clamp_base(gross_dec, rates["pension_min_base"], rates["pension_max_base"])
+        health = _round_currency(health_base * rates["health_insurance"], "JP")
+        nursing = _round_currency(health_base * rates["nursing_care"], "JP") if 40 <= req.age < 65 else 0
+        childcare = _round_currency(health_base * rates["childcare_support"], "JP")
+        pension = _round_currency(pension_base * rates["employees_pension"], "JP")
         employment = _round_currency(gross_dec * rates["employment_insurance"], "JP")
         deductions = {
             "health_insurance": health,
@@ -387,6 +472,12 @@ def calculate_and_validate_payroll(req: PayrollInput) -> PayrollResult:
         currency = "JPY"
 
     total_deductions = sum(deductions.values())
+    net_before_tax = gross_pay - total_deductions
+    est_tax = (
+        _estimate_kr_monthly_income_tax(Decimal(gross_pay), Decimal(total_deductions))
+        if req.country == "KR"
+        else _estimate_jp_monthly_income_and_resident_tax(Decimal(gross_pay), Decimal(total_deductions))
+    )
     return PayrollResult(
         country=req.country,
         year=req.year,
@@ -398,7 +489,9 @@ def calculate_and_validate_payroll(req: PayrollInput) -> PayrollResult:
         gross_pay=gross_pay,
         deductions=deductions,
         total_deductions=total_deductions,
-        net_pay_before_income_tax=gross_pay - total_deductions,
+        net_pay_before_income_tax=net_before_tax,
+        estimated_income_tax=est_tax,
+        estimated_net_pay=max(0, net_before_tax - est_tax),
         verdict="REJECT" if violations else "ALLOW",
         violations=violations,
         citations=citations,

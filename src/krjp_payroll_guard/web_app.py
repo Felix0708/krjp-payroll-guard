@@ -279,6 +279,18 @@ HTML_PAGE = """<!doctype html>
     margin: 8px 0 0; padding: 10px; border-radius: 10px; background: #0f172a; color: #e2e8f0;
     font-size: 11.5px; overflow-x: auto;
   }
+  details.custom-panel {
+    border-top: 1px solid var(--border); padding-top: 10px; font-size: 12.5px; color: var(--text-2);
+  }
+  details.custom-panel summary { cursor: pointer; font-weight: 700; color: var(--blue); }
+  .custom-section { margin-top: 10px; }
+  .custom-section-title { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; }
+  .custom-field { display: flex; flex-direction: column; gap: 3px; }
+  .custom-field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .custom-field input {
+    padding: 6px 8px; font-size: 12.5px; border-radius: 8px; background: var(--bg); width: 100%;
+  }
 
   /* Bottom Composer */
   .composer-bar {
@@ -478,6 +490,14 @@ const I18N = {
     typingText: "법령 확인 및 산식 계산 중...",
     runSimBtn: "이 조건으로 연장·야간 수당 계산해 보기",
     runTaxBtn: "추가 절세 시뮬레이션 해보기",
+    customToggle: "⚙️ 내 조건 직접 입력해서 계산하기 (시간 · 월세 · 카드 · 보험 등)",
+    customHoursTitle: "수당 계산용 근무 시간",
+    customTaxTitle: "절세 계산용 내 지출 (비워두면 법정 기본치 적용)",
+    fOt: "연장 (시간)", fNt: "야간 (시간)", fHol: "휴일 (시간)",
+    fRent: "월세 (만원/월)", fCc: "신용카드 (만원/년)", fDc: "체크·현금 (만원/년)",
+    fTm: "대중교통·전통시장 (만원/년)", fMed: "의료비 (만원/년)", fIsa: "ISA 투자 (만원/년)",
+    fJpLife: "생명보험 (만엔/년)", fJpNisa: "신NISA (만엔/년)", fJpMed: "의료비 (만엔/년)",
+    fJpOv: "해외부양 송금 (만엔/년)", fJpLoan: "주택론 잔액 (만엔)", fJpEq: "지진보험 (만엔/년)",
     simHintLocal: "상단에서 <strong>내 맥북 오프라인 AI</strong>를 고르면 외부 전송 없이 질문할 수 있어요.",
     simHintPublic: "개인정보는 마스킹되며 PDF 파일은 서버 디스크에 저장되지 않습니다.",
     hitlTitle: "급여 반영 전 최종 확인이 필요해요",
@@ -557,6 +577,14 @@ const I18N = {
     typingText: "法令確認・給与計算を実行中...",
     runSimBtn: "この条件で残業・深夜手当をシミュレーション",
     runTaxBtn: "追加節税をシミュレーション",
+    customToggle: "⚙️ 条件をカスタマイズして計算（残業時間・保険・NISA・医療費など）",
+    customHoursTitle: "残業・深夜・休日時間",
+    customTaxTitle: "節税用カスタマイズ入力（空欄は法定標準値）",
+    fOt: "残業 (時間)", fNt: "深夜 (時間)", fHol: "休日 (時間)",
+    fRent: "家賃 (万ウォン/月)", fCc: "クレカ (万ウォン/年)", fDc: "デビット・現金 (万ウォン/年)",
+    fTm: "交通・市場 (万ウォン/年)", fMed: "医療費 (万ウォン/年)", fIsa: "ISA (万ウォン/年)",
+    fJpLife: "生命保険 (万円/年)", fJpNisa: "新NISA (万円/年)", fJpMed: "医療費 (万円/年)",
+    fJpOv: "国外扶養送金 (万円/年)", fJpLoan: "住宅ローン残高 (万円)", fJpEq: "地震保険 (万円/年)",
     simHintLocal: "上部の <strong>ローカルオフライン AI</strong> を選ぶと外部送信なしで質問できます。",
     simHintPublic: "個人情報は自動マスキングされ、PDF はサーバーに保存されません。",
     hitlTitle: "給与反映前の最終確認が必要です",
@@ -829,9 +857,94 @@ function renderContractCard(c) {
       <button type="button" class="ghost run-tax-btn">${d.runTaxBtn}</button>
       <span style="font-size:12px;color:var(--muted)">${simHint}</span>
     </div>
+    <details class="custom-panel">
+      <summary>${d.customToggle}</summary>
+      <div class="custom-section">
+        <div class="custom-section-title">${d.customHoursTitle}</div>
+        <div class="custom-grid">
+          <div class="custom-field"><label>${d.fOt}</label><input type="number" min="0" step="1" class="cf-ot" value="${c.country === "JP" ? 20 : 10}" /></div>
+          <div class="custom-field"><label>${d.fNt}</label><input type="number" min="0" step="1" class="cf-nt" value="${c.country === "JP" ? 0 : 4}" /></div>
+          <div class="custom-field"><label>${d.fHol}</label><input type="number" min="0" step="1" class="cf-hol" value="0" /></div>
+        </div>
+      </div>
+      <div class="custom-section">
+        <div class="custom-section-title">${d.customTaxTitle}</div>
+        <div class="custom-grid">
+          ${c.country === "KR" ? `
+            <div class="custom-field"><label>${d.fRent}</label><input type="number" min="0" step="5" class="cf-rent" placeholder="예: 60" /></div>
+            <div class="custom-field"><label>${d.fCc}</label><input type="number" min="0" step="50" class="cf-cc" placeholder="예: 1500" /></div>
+            <div class="custom-field"><label>${d.fDc}</label><input type="number" min="0" step="50" class="cf-dc" placeholder="예: 600" /></div>
+            <div class="custom-field"><label>${d.fTm}</label><input type="number" min="0" step="10" class="cf-tm" placeholder="예: 120" /></div>
+            <div class="custom-field"><label>${d.fMed}</label><input type="number" min="0" step="10" class="cf-med" placeholder="예: 200" /></div>
+            <div class="custom-field"><label>${d.fIsa}</label><input type="number" min="0" step="100" class="cf-isa" placeholder="예: 1000" /></div>
+          ` : `
+            <div class="custom-field"><label>${d.fJpLife}</label><input type="number" min="0" step="1" class="cf-jplife" placeholder="例: 12" /></div>
+            <div class="custom-field"><label>${d.fJpNisa}</label><input type="number" min="0" step="10" class="cf-jpnisa" placeholder="例: 120" /></div>
+            <div class="custom-field"><label>${d.fJpMed}</label><input type="number" min="0" step="1" class="cf-jpmed" placeholder="例: 15" /></div>
+            <div class="custom-field"><label>${d.fJpOv}</label><input type="number" min="0" step="1" class="cf-jpov" placeholder="例: 40 (38万〜)" /></div>
+            <div class="custom-field"><label>${d.fJpLoan}</label><input type="number" min="0" step="100" class="cf-jploan" placeholder="例: 3000" /></div>
+            <div class="custom-field"><label>${d.fJpEq}</label><input type="number" min="0" step="1" class="cf-jpeq" placeholder="例: 5" /></div>
+          `}
+        </div>
+      </div>
+    </details>
   `;
-  card.querySelector(".run-sim-btn").onclick = () => sendMessage(simPrompt);
-  card.querySelector(".run-tax-btn").onclick = () => sendMessage(taxPrompt);
+
+  const numVal = sel => {
+    const el = card.querySelector(sel);
+    const v = el ? Number(el.value) : 0;
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  };
+  const buildSimPrompt = () => {
+    const ot = numVal(".cf-ot"), nt = numVal(".cf-nt"), hol = numVal(".cf-hol");
+    const isJa = currentLang === "ja";
+    if (c.country === "KR") {
+      if (isJa) {
+        return `韓国 ${c.year}年 時給 ${c.derived_hourly_wage}ウォン、通常 ${c.standard_monthly_hours}時間、残業 ${ot}時間、深夜 ${nt}時間` +
+          (hol ? `、休日 ${hol}時間` : "") + "の給与を計算して";
+      }
+      return `한국 ${c.year}년 시급 ${c.derived_hourly_wage}원, 기본 ${c.standard_monthly_hours}시간, 연장 ${ot}시간, 야간 ${nt}시간` +
+        (hol ? `, 휴일 ${hol}시간` : "") + " 급여 계산해 줘";
+    }
+    if (isJa) {
+      return `日本 ${c.year}年 東京 時給 ${c.derived_hourly_wage}円、通常 ${c.standard_monthly_hours}時間、月残業 ${ot}時間` +
+        (nt ? `、深夜 ${nt}時間` : "") + (hol ? `、休日 ${hol}時間` : "") + "の給与を計算して";
+    }
+    return `일본 ${c.year}년 도쿄 시급 ${c.derived_hourly_wage}엔, 기본 ${c.standard_monthly_hours}시간, 월 연장 ${ot}시간` +
+      (nt ? `, 심야 ${nt}시간` : "") + (hol ? `, 휴일 ${hol}시간` : "") + " 급여 계산해 줘";
+  };
+  const buildTaxPrompt = () => {
+    const annual = Number(c.monthly_gross_fixed || 0) * 12;
+    const isJa = currentLang === "ja";
+    const extras = [];
+    if (c.country === "KR") {
+      const rent = numVal(".cf-rent"), cc = numVal(".cf-cc"), dc = numVal(".cf-dc");
+      const tm = numVal(".cf-tm"), med = numVal(".cf-med"), isa = numVal(".cf-isa");
+      if (!rent && !cc && !dc && !tm && !med && !isa) return taxPrompt;
+      if (rent) extras.push(`월세 ${rent}만원`);
+      if (cc) extras.push(`신용카드 ${cc}만원`);
+      if (dc) extras.push(`체크카드 ${dc}만원`);
+      if (tm) extras.push(`대중교통·전통시장 ${tm}만원`);
+      if (med) extras.push(`의료비 ${med}만원`);
+      if (isa) extras.push(`ISA ${isa}만원`);
+      return `한국 ${c.year}년 연봉 ${annual.toLocaleString()}원, 식대 ${Number(c.non_taxable_meal_monthly || 0).toLocaleString()}원, ${extras.join(", ")} 기준 종합 절세 시뮬레이션해 줘`;
+    }
+    const life = numVal(".cf-jplife"), nisa = numVal(".cf-jpnisa"), med = numVal(".cf-jpmed");
+    const ov = numVal(".cf-jpov"), loan = numVal(".cf-jploan"), eq = numVal(".cf-jpeq");
+    if (!life && !nisa && !med && !ov && !loan && !eq) return taxPrompt;
+    if (life) extras.push(isJa ? `生命保険 ${life}万円` : `生命保険 ${life}만엔`);
+    if (nisa) extras.push(isJa ? `新NISA ${nisa}万円` : `新NISA ${nisa}만엔`);
+    if (med) extras.push(isJa ? `医療費 ${med}万円` : `의료비 ${med}만엔`);
+    if (ov) extras.push(isJa ? `国外居住親族 1名 送金 ${ov}万円` : `国外居住親族 1명 송금 ${ov}만엔`);
+    if (loan) extras.push(isJa ? `住宅ローン ${loan}万円` : `住宅ローン ${loan}만엔`);
+    if (eq) extras.push(isJa ? `地震保険 ${eq}万円` : `지진보험 ${eq}만엔`);
+    return isJa
+      ? `日本 ${c.year}年 年収 ${annual.toLocaleString()}円（${extras.join("、")}）の総合節税額を計算して`
+      : `일본 ${c.year}년 연봉 ${annual.toLocaleString()}엔 (${extras.join(", ")}) 기준 종합 절세 계산해 줘`;
+  };
+
+  card.querySelector(".run-sim-btn").onclick = () => sendMessage(buildSimPrompt());
+  card.querySelector(".run-tax-btn").onclick = () => sendMessage(buildTaxPrompt());
   messagesEl.appendChild(card);
   scrollBottom();
   inputEl.value = simPrompt;

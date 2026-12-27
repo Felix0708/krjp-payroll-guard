@@ -607,8 +607,9 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
 
         # 2. Additional legal optimizations (only recommend when request itself is lawful)
         if not violations:
+            raw_irp = req.irp_annual_contribution
             irp_amount = min(
-                req.irp_annual_contribution if req.irp_annual_contribution is not None else Decimal("9000000"),
+                raw_irp if (raw_irp is not None and raw_irp > 0) else Decimal("9000000"),
                 Decimal("9000000"),
             )
             irp_rate = Decimal("0.165") if req.annual_gross <= Decimal("55000000") else Decimal("0.132")
@@ -707,8 +708,9 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                         )
                     )
 
+            raw_ideco = req.ideco_monthly_contribution
             ideco_monthly = min(
-                req.ideco_monthly_contribution if req.ideco_monthly_contribution is not None else Decimal("20000"),
+                raw_ideco if (raw_ideco is not None and raw_ideco > 0) else Decimal("20000"),
                 Decimal("23000"),
             )
             if ideco_monthly > 0:

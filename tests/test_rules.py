@@ -156,13 +156,14 @@ def test_local_statutes_and_egov_parser() -> None:
 
 
 def test_kr_and_jp_tax_optimization_and_abuse_guardrails() -> None:
-    # KR 50.7M gross: meal 200k exempt + IRP 9M@16.5% (1,485,000) + rent 600k/mo@17% (1,224,000)
+    # KR 50.7M gross: meal 200k exempt + IRP 9M@16.5% (1,485,000, even when LLM passes 0) + rent 600k/mo@17% (1,224,000)
     kr_ok = simulate_tax_optimization(
         TaxOptimizationInput(
             country="KR",
             year=2026,
             annual_gross=Decimal("50700000"),
             meal_allowance_monthly=Decimal("200000"),
+            irp_annual_contribution=Decimal("0"),
             monthly_rent=Decimal("600000"),
         )
     )

@@ -311,6 +311,19 @@ def build_payroll_agent(
         idem_key = f"lg-{uuid.uuid4().hex[:16]}"
 
         if call["name"] == "submit_payroll_adjustment":
+            if call["arguments"].get("hourly_wage") is None:
+                invalid = {
+                    "status": "BLOCKED",
+                    "error_code": "INVALID_ARGUMENTS",
+                    "message": "hourly_wage is required for submit_payroll_adjustment. For tax/allowance simulation, call simulate_tax_optimization.",
+                    "violations": [],
+                    "citations": [],
+                }
+                return {
+                    "pending_tool_call": call,
+                    "pending_idempotency_key": idem_key,
+                    "preflight_blocked": invalid,
+                }
             norm = _normalize_adjustment_args(call["arguments"])
             verdict = await bridge.call_readonly(
                 "validate_payroll_compliance",

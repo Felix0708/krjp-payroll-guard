@@ -154,13 +154,18 @@ def test_gemini_api_provider_request_and_response_parsing() -> None:
     req = GeminiAPIProvider.build_request_body(
         messages=[
             {"role": "user", "content": "한국 최저임금 알려줘"},
-            {"role": "assistant", "content": "", "tool_calls": [{"name": "lookup_statute", "arguments": {"query": "최저임금"}}]},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"name": "lookup_statute", "arguments": {"query": "최저임금"}, "thought_signature": "sig-abc"}],
+            },
             {"role": "tool", "name": "lookup_statute", "content": '{"local_matches": []}'},
         ],
         tools=[{"name": "lookup_statute", "description": "search", "parameters": {"type": "object"}}],
     )
     assert "tools" not in req  # After tool response, omit tools to force final answer
     assert req["contents"][1]["parts"][0]["functionCall"]["name"] == "lookup_statute"
+    assert req["contents"][1]["parts"][0]["thoughtSignature"] == "sig-abc"
     assert req["contents"][2]["parts"][0]["functionResponse"]["name"] == "lookup_statute"
 
     parsed = GeminiAPIProvider.parse_response_body(
@@ -169,7 +174,10 @@ def test_gemini_api_provider_request_and_response_parsing() -> None:
                 {
                     "content": {
                         "parts": [
-                            {"functionCall": {"name": "calculate_payroll", "args": {"country": "JP", "hourly_wage": 2300}}}
+                            {
+                                "functionCall": {"name": "calculate_payroll", "args": {"country": "JP", "hourly_wage": 2300}},
+                                "thoughtSignature": "sig-xyz",
+                            }
                         ]
                     }
                 }
@@ -182,4 +190,5 @@ def test_gemini_api_provider_request_and_response_parsing() -> None:
     assert parsed.provider == "gemini-api"
     assert parsed.tool_calls[0].name == "calculate_payroll"
     assert parsed.tool_calls[0].arguments == {"country": "JP", "hourly_wage": 2300}
+    assert parsed.tool_calls[0].thought_signature == "sig-xyz"
     assert parsed.input_tokens == 140 and parsed.output_tokens == 24

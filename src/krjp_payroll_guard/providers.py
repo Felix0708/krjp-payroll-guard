@@ -31,6 +31,7 @@ class ProviderError(RuntimeError):
 class ToolCall(BaseModel):
     name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+    thought_signature: str | None = None
 
 
 class LLMResponse(BaseModel):
@@ -469,10 +470,12 @@ class GeminiAPIProvider:
         for msg in messages:
             role = msg.get("role", "user")
             if role == "assistant" and msg.get("tool_calls"):
-                parts = [
-                    {"functionCall": {"name": tc["name"], "args": tc.get("arguments") or {}}}
-                    for tc in msg["tool_calls"]
-                ]
+                parts = []
+                for tc in msg["tool_calls"]:
+                    part: dict[str, Any] = {"functionCall": {"name": tc["name"], "args": tc.get("arguments") or {}}}
+                    if tc.get("thought_signature"):
+                        part["thoughtSignature"] = tc["thought_signature"]
+                    parts.append(part)
                 contents.append({"role": "model", "parts": parts})
             elif role == "tool":
                 try:
@@ -534,8 +537,15 @@ class GeminiAPIProvider:
                 fc = part["functionCall"]
                 name = str(fc.get("name") or "")
                 args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                sig = part.get("thoughtSignature")
                 if name:
-                    calls.append(ToolCall(name=name, arguments=args))
+                    calls.append(
+                        ToolCall(
+                            name=name,
+                            arguments=args,
+                            thought_signature=str(sig) if isinstance(sig, str) and sig else None,
+                        )
+                    )
             elif isinstance(part.get("text"), str):
                 texts.append(part["text"])
 

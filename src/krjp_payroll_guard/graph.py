@@ -234,7 +234,9 @@ def build_payroll_agent(
         }
         if resp.tool_calls:
             call = resp.tool_calls[0]
-            call_dict = {"name": call.name, "arguments": call.arguments}
+            call_dict: dict[str, Any] = {"name": call.name, "arguments": call.arguments}
+            if call.thought_signature:
+                call_dict["thought_signature"] = call.thought_signature
             return {
                 "messages": [{"role": "assistant", "content": resp.content, "tool_calls": [call_dict]}],
                 "telemetry": [telemetry_entry],

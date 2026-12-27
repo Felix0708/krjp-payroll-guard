@@ -218,6 +218,9 @@ HTML_PAGE = """<!doctype html>
     background: var(--surface-soft); padding: 1px 5px; border-radius: 5px; color: #1e3a8a;
   }
   .msg.assistant strong { color: var(--text); font-weight: 700; }
+  .msg.assistant h4 { margin: 8px 0 4px; font-size: 14px; font-weight: 800; color: var(--text); }
+  .msg.assistant h4:first-child { margin-top: 0; }
+  .msg.assistant em { color: var(--muted); font-style: italic; }
   .msg.typing {
     align-self: flex-start; background: var(--surface); border: 1px solid var(--border);
     border-bottom-left-radius: 5px; color: var(--muted); font-size: 13px;
@@ -681,7 +684,8 @@ function escapeHtml(raw) {
 function formatInlineMd(escaped) {
   return escaped
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
+    .replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>")
+    .replace(/\\*([^*\\n]+)\\*/g, "<em>$1</em>");
 }
 
 function renderSafeMarkdown(raw) {
@@ -689,8 +693,12 @@ function renderSafeMarkdown(raw) {
   const out = [];
   let inList = false;
   for (const line of lines) {
+    const heading = line.match(/^\\s*#{1,4}\\s+(.*)$/);
     const bullet = line.match(/^\\s*[-*•]\\s+(.*)$/);
-    if (bullet) {
+    if (heading) {
+      if (inList) { out.push("</ul>"); inList = false; }
+      out.push(`<h4>${formatInlineMd(heading[1])}</h4>`);
+    } else if (bullet) {
       if (!inList) { out.push("<ul>"); inList = true; }
       out.push(`<li>${formatInlineMd(bullet[1])}</li>`);
     } else {

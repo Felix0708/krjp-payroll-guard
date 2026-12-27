@@ -127,6 +127,30 @@ def test_model_router_fast_vs_strong() -> None:
 
 
 def test_gemini_api_provider_request_and_response_parsing() -> None:
+    req_with_tools = GeminiAPIProvider.build_request_body(
+        messages=[{"role": "user", "content": "한국 2026년 급여 계산해 줘"}],
+        tools=[
+            {
+                "name": "calculate_payroll",
+                "description": "calc",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "country": {"type": "string", "enum": ["KR", "JP"]},
+                        "year": {"type": "integer", "enum": [2025, 2026]},
+                    },
+                    "required": ["country"],
+                },
+            }
+        ],
+    )
+    decl_params = req_with_tools["tools"][0]["functionDeclarations"][0]["parameters"]
+    assert decl_params["type"] == "OBJECT"
+    assert decl_params["properties"]["country"]["enum"] == ["KR", "JP"]
+    assert decl_params["properties"]["year"]["type"] == "INTEGER"
+    assert "enum" not in decl_params["properties"]["year"]  # Gemini v1beta forbids integer enum
+    assert "2026" in decl_params["properties"]["year"]["description"]
+
     req = GeminiAPIProvider.build_request_body(
         messages=[
             {"role": "user", "content": "한국 최저임금 알려줘"},

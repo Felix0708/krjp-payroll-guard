@@ -435,6 +435,31 @@ class GeminiAPIProvider:
         self.timeout = timeout
 
     @classmethod
+    def _sanitize_schema(cls, schema: dict[str, Any]) -> dict[str, Any]:
+        """Convert JSON Schema to Gemini v1beta OpenAPI Schema (uppercase types, string-only enum)."""
+        raw_type = str(schema.get("type", "object")).upper()
+        out: dict[str, Any] = {"type": raw_type}
+        desc = str(schema.get("description") or "").strip()
+
+        if "enum" in schema and isinstance(schema["enum"], list):
+            if raw_type == "STRING":
+                out["enum"] = [str(v) for v in schema["enum"]]
+            else:
+                # Gemini protobuf Schema.enum only accepts repeated string; document numeric choices instead
+                allowed = ", ".join(str(v) for v in schema["enum"])
+                desc = f"{desc} (allowed: {allowed})".strip() if desc else f"Allowed values: {allowed}"
+
+        if desc:
+            out["description"] = desc
+        if "properties" in schema and isinstance(schema["properties"], dict):
+            out["properties"] = {k: cls._sanitize_schema(v) for k, v in schema["properties"].items()}
+        if "required" in schema and isinstance(schema["required"], list):
+            out["required"] = [str(r) for r in schema["required"]]
+        if "items" in schema and isinstance(schema["items"], dict):
+            out["items"] = cls._sanitize_schema(schema["items"])
+        return out
+
+    @classmethod
     def build_request_body(
         cls,
         messages: list[dict[str, Any]],
@@ -485,7 +510,9 @@ class GeminiAPIProvider:
                         {
                             "name": t["name"],
                             "description": t.get("description", ""),
-                            "parameters": t.get("parameters", {"type": "object", "properties": {}}),
+                            "parameters": cls._sanitize_schema(
+                                t.get("parameters", {"type": "object", "properties": {}})
+                            ),
                         }
                         for t in tools
                     ]
@@ -537,8 +564,12 @@ class GeminiAPIProvider:
                 json=body,
                 timeout=self.timeout,
             )
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                detail = resp.text.strip()[:300]
+                raise ProviderError("gemini-api", f"http_{resp.status_code}", detail or f"HTTP {resp.status_code}")
             data = resp.json()
+        except ProviderError:
+            raise
         except Exception as exc:
             raise ProviderError("gemini-api", "request_failed", str(exc)) from exc
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)

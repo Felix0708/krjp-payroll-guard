@@ -681,15 +681,15 @@ function escapeHtml(raw) {
 function formatInlineMd(escaped) {
   return escaped
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    .replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
 }
 
 function renderSafeMarkdown(raw) {
-  const lines = escapeHtml(raw).split(/\r?\n/);
+  const lines = escapeHtml(raw).split(/\\r?\\n/);
   const out = [];
   let inList = false;
   for (const line of lines) {
-    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+    const bullet = line.match(/^\\s*[-*•]\\s+(.*)$/);
     if (bullet) {
       if (!inList) { out.push("<ul>"); inList = true; }
       out.push(`<li>${formatInlineMd(bullet[1])}</li>`);

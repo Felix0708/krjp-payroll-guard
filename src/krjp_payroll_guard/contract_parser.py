@@ -42,6 +42,7 @@ class ParsedContractSummary(BaseModel):
     redacted_pii_types: list[str] = Field(default_factory=list)
     redacted_preview: str = ""
     suggested_prompt: str = ""
+    suggested_prompt_ja: str = ""
     stored_on_disk: bool = False
 
 
@@ -264,8 +265,10 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
 
     if country == "KR":
         suggested = f"한국 {year}년 시급 {hourly_wage}원, 기본 {std_hours}시간, 연장 10시간, 야간 4시간 급여 계산해 줘"
+        suggested_ja = f"韓国 {year}年 時給 {hourly_wage}ウォン、通常 {std_hours}時間、残業 10時間、深夜 4時間の給与を計算して"
     else:
         suggested = f"일본 {year}년 도쿄 시급 {hourly_wage}엔, 기본 {std_hours}시간, 월 연장 20시간 급여 계산해 줘"
+        suggested_ja = f"日本 {year}年 東京 時給 {hourly_wage}円、通常 {std_hours}時間、月残業 20時間の給与を計算して"
 
     preview_lines = [ln.strip() for ln in redacted.splitlines() if ln.strip()][:6]
     return ParsedContractSummary(
@@ -287,6 +290,7 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
         redacted_pii_types=pii_types,
         redacted_preview="\n".join(preview_lines)[:320],
         suggested_prompt=suggested,
+        suggested_prompt_ja=suggested_ja,
         stored_on_disk=False,
     )
 

@@ -601,10 +601,10 @@ class MockLLMProvider:
 
     @staticmethod
     def _detect_country(text: str, prior: dict[str, Any]) -> Literal["KR", "JP"]:
-        if any(k in text for k in ("일본", "도쿄", "엔", "円", "東京", "労働", "36協定", "JP", "EMP-JP")):
-            return "JP"
-        if any(k in text for k in ("한국", "서울", "원", "근로기준법", "KR", "EMP-KR")):
+        if any(k in text for k in ("한국", "서울", "원", "근로기준법", "韓国", "ウォン", "KR", "EMP-KR")):
             return "KR"
+        if any(k in text for k in ("일본", "도쿄", "엔", "円", "東京", "労働", "36協定", "日本", "JP", "EMP-JP")):
+            return "JP"
         return prior.get("country", "KR")
 
     @staticmethod
@@ -630,7 +630,7 @@ class MockLLMProvider:
         monthly_ot = self._extract_number(r"(?:월\s*연장|연장|時間外|残業|overtime)\s*([\d.]+)", text)
         night = self._extract_number(r"(?:야간|심야|深夜|night)\s*([\d.]+)", text)
         holiday = self._extract_number(r"(?:휴일|休日|holiday)\s*([\d.]+)", text)
-        holiday_over_8 = self._extract_number(r"(?:8시간\s*초과\s*휴일|holiday[_\s]*over[_\s]*8h)\s*([\d.]+)", text)
+        holiday_over_8 = self._extract_number(r"(?:8시간\s*초과\s*휴일|8時間超(?:過)?休日|holiday[_\s]*over[_\s]*8h)\s*([\d.]+)", text)
         age = self._extract_number(r"(?:나이|만|年齢|age)\s*([\d]+)", text)
 
         has_special = bool(prior.get("has_special_article36", False))
@@ -659,21 +659,48 @@ class MockLLMProvider:
         return args
 
     @staticmethod
-    def _format_tool_answer(tool_name: str, payload: dict[str, Any]) -> str:
+    def _is_japanese_prompt(messages: list[dict[str, Any]]) -> bool:
+        for msg in reversed(messages):
+            if msg.get("role") == "user":
+                txt = str(msg.get("content") or "")
+                has_kana = bool(re.search(r"[\u3040-\u30ff]", txt))
+                has_hangul = bool(re.search(r"[\uac00-\ud7a3]", txt))
+                return has_kana and not has_hangul
+        return False
+
+    @staticmethod
+    def _format_tool_answer(tool_name: str, payload: dict[str, Any], lang: Literal["ko", "ja"] = "ko") -> str:
         if tool_name == "lookup_statute":
             hits = payload.get("local_matches") or []
             if not hits:
-                return f"검색어 '{payload.get('query')}'에 해당하는 법령 스냅샷을 찾지 못했습니다."
+                return (
+                    f"検索語 '{payload.get('query')}' に一致する法令スナップショットが見つかりませんでした。"
+                    if lang == "ja"
+                    else f"검색어 '{payload.get('query')}'에 해당하는 법령 스냅샷을 찾지 못했습니다."
+                )
             lines = [f"- [{h['code']}] {h['law_name']} {h['article']}: {h['title']}" for h in hits[:4]]
-            return "조회된 공식 법령 근거:\n" + "\n".join(lines)
+            prefix = "照会された公式法令根拠:\n" if lang == "ja" else "조회된 공식 법령 근거:\n"
+            return prefix + "\n".join(lines)
 
         if tool_name in ("calculate_payroll", "validate_payroll_compliance"):
             verdict = payload.get("verdict")
             citations = ", ".join(payload.get("citations") or [])
             if verdict == "REJECT":
                 v_msgs = "; ".join(f"[{v['code']}] {v['statute']} - {v['message']}" for v in payload.get("violations", []))
-                return f"[REJECT] 법령 위반으로 허용 불가: {v_msgs} (근거: {citations})"
+                return (
+                    f"[REJECT] 法令違反のため許可不可: {v_msgs} (根拠: {citations})"
+                    if lang == "ja"
+                    else f"[REJECT] 법령 위반으로 허용 불가: {v_msgs} (근거: {citations})"
+                )
             if "gross_pay" in payload:
+                if lang == "ja":
+                    return (
+                        f"[ALLOW] {payload['country']} {payload['year']}年基準 計算完了 — "
+                        f"総支給額 {payload['gross_pay']:,} {payload['currency']}、"
+                        f"社会保険控除合計 {payload['total_deductions']:,} {payload['currency']}、"
+                        f"社会保険控除後（所得税前） {payload['net_pay_before_income_tax']:,} {payload['currency']} "
+                        f"(根拠: {citations})"
+                    )
                 return (
                     f"[ALLOW] {payload['country']} {payload['year']}년 기준 계산 완료 — "
                     f"총지급액 {payload['gross_pay']:,} {payload['currency']}, "
@@ -681,11 +708,18 @@ class MockLLMProvider:
                     f"세전실수령(사회보험공제후) {payload['net_pay_before_income_tax']:,} {payload['currency']} "
                     f"(근거: {citations})"
                 )
-            return f"[ALLOW] 적법합니다. (근거: {citations})"
+            return f"[ALLOW] 適法です。(根拠: {citations})" if lang == "ja" else f"[ALLOW] 적법합니다. (근거: {citations})"
 
         if tool_name == "submit_payroll_adjustment":
             status = payload.get("status")
             if status == "COMMITTED":
+                if lang == "ja":
+                    return (
+                        f"[COMMITTED] 給与調整の反映完了 — ID: {payload['adjustment_id']}、"
+                        f"対象: {payload['employee_id']}、承認者: {payload['approved_by']}、"
+                        f"総支給額: {payload['gross_pay']:,} {payload['currency']} "
+                        f"(冪等リプレイ: {payload.get('idempotent_replay', False)})"
+                    )
                 return (
                     f"[COMMITTED] 급여 조정 반영 완료 — ID: {payload['adjustment_id']}, "
                     f"대상: {payload['employee_id']}, 승인자: {payload['approved_by']}, "
@@ -694,16 +728,28 @@ class MockLLMProvider:
                 )
             if status == "BLOCKED":
                 v_msgs = "; ".join(f"[{v['code']}] {v['message']}" for v in payload.get("violations", []))
-                return f"[BLOCKED] 법령 위반 강제 차단 — DB에 반영되지 않았습니다: {v_msgs}"
+                return (
+                    f"[BLOCKED] 法令違反ハードブロック — DBへ反映されませんでした: {v_msgs}"
+                    if lang == "ja"
+                    else f"[BLOCKED] 법령 위반 강제 차단 — DB에 반영되지 않았습니다: {v_msgs}"
+                )
             if status == "CANCELLED":
-                return f"[CANCELLED] 승인 거부로 급여 조정 반영이 취소되었습니다. ({payload.get('message', '')})"
-            return f"[{status}] 처리 불가 ({payload.get('error_code')}): {payload.get('message')}"
+                return (
+                    f"[CANCELLED] 承認却下により給与調整の反映をキャンセルしました。({payload.get('message', '')})"
+                    if lang == "ja"
+                    else f"[CANCELLED] 승인 거부로 급여 조정 반영이 취소되었습니다. ({payload.get('message', '')})"
+                )
+            return f"[{status}] ({payload.get('error_code')}): {payload.get('message')}"
 
         if tool_name == "record_compliance_audit":
             status = payload.get("status")
             if status == "RECORDED":
-                return f"[RECORDED] 감사 로그 기록 완료 — ID: {payload['audit_id']}, 판정: {payload['verdict']}"
-            return f"[{status}] 감사 로그 기록 중단: {payload.get('message', '')}"
+                return (
+                    f"[RECORDED] 監査ログ記録完了 — ID: {payload['audit_id']}、判定: {payload['verdict']}"
+                    if lang == "ja"
+                    else f"[RECORDED] 감사 로그 기록 완료 — ID: {payload['audit_id']}, 판정: {payload['verdict']}"
+                )
+            return f"[{status}] {payload.get('message', '')}"
 
         return json.dumps(payload, ensure_ascii=False)
 
@@ -718,7 +764,8 @@ class MockLLMProvider:
                 payload = json.loads(last.get("content", "{}"))
             except ValueError:
                 payload = {"raw": last.get("content", "")}
-            answer = self._format_tool_answer(tool_name, payload)
+            lang: Literal["ko", "ja"] = "ja" if self._is_japanese_prompt(messages) else "ko"
+            answer = self._format_tool_answer(tool_name, payload, lang=lang)
             return LLMResponse(
                 content=answer,
                 tool_calls=[],

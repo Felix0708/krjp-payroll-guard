@@ -15,10 +15,24 @@ def test_web_ui_readonly_hitl_and_hard_block(tmp_path: Path) -> None:
     )
     client = TestClient(app)
 
-    # HTML index renders
+    # HTML index renders with KO/JA i18n toggle
     html = client.get("/")
     assert html.status_code == 200
     assert "KR/JP Payroll Guard" in html.text
+    assert 'id="lang-ja"' in html.text
+    assert "日韓 給与・労働法チェック" in html.text
+
+    # Japanese prompt returns Japanese grounded answer in mock mode
+    jp_chat = client.post(
+        "/api/chat",
+        json={
+            "thread_id": "t-web-ja",
+            "profile": "mock-routed",
+            "message": "日本 2026年 東京 時給2000円、月残業70時間（特別条項あり）、深夜10時間の給与を計算して",
+        },
+    ).json()
+    assert jp_chat["status"] == "completed"
+    assert "総支給額 505,000 JPY" in jp_chat["response"]
 
     # Status endpoint returns profiles & empty ledger
     st = client.get("/api/status").json()

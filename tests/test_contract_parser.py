@@ -145,6 +145,7 @@ def test_pdf_upload_endpoint_and_error_guards(tmp_path: Path) -> None:
     assert data["stored_on_disk"] is False
     assert "EMAIL" in data["redacted_pii_types"]
     assert "fake@example.com" not in data["redacted_preview"]
+    assert "18660" in data["suggested_prompt_ja"]
 
     # Invalid non-PDF file rejected cleanly
     bad = client.post("/api/upload-contract", files={"file": ("note.txt", b"not a pdf", "text/plain")})

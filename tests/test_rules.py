@@ -231,3 +231,69 @@ def test_kr_and_jp_statutory_pension_caps_and_estimated_net_pay() -> None:
     assert jp_high.deductions["employees_pension"] == 59_475
     assert jp_high.estimated_income_tax > 0
     assert jp_high.estimated_net_pay == jp_high.net_pay_before_income_tax - jp_high.estimated_income_tax
+
+
+def test_comprehensive_kr_and_jp_tax_items_and_overseas_dependent_guard() -> None:
+    # KR: card split (credit fills 25% threshold first, debit gets 30%), insurance, housing savings, hometown, medical, edu, ISA
+    kr = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="KR",
+            year=2026,
+            annual_gross=Decimal("50000000"),  # 25% threshold = 12,500,000
+            credit_card_annual=Decimal("14500000"),  # 2,000,000 above threshold * 15% = 300,000
+            debit_cash_annual=Decimal("5000000"),  # 5,000,000 * 30% = 1,500,000 -> total card ded = 1,800,000 * 16.5% = 297,000
+            insurance_annual=Decimal("1200000"),  # capped at 1,000,000 * 13.2% = 132,000
+            housing_savings_annual=Decimal("3000000"),  # 3M * 40% * 16.5% = 198,000
+            hometown_donation_annual=Decimal("100000"),  # 100,000 full credit
+            medical_expense_annual=Decimal("2500000"),  # over 3%(1.5M) = 1M * 16.5% = 165,000
+            education_expense_annual=Decimal("1000000"),  # 1M * 16.5% = 165,000
+            isa_or_nisa_annual=Decimal("10000000"),  # 5% = 500k * 15.4% = 77,000
+        )
+    )
+    assert kr.verdict == "ALLOW"
+    by_code = {i.code: i.estimated_annual_saving for i in kr.recommended_items}
+    assert by_code["KR_CARD_DEDUCTION"] == 297_000
+    assert by_code["KR_INSURANCE_CREDIT"] == 132_000
+    assert by_code["KR_HOUSING_SAVINGS"] == 198_000
+    assert by_code["KR_HOMETOWN_DONATION"] == 100_000
+    assert by_code["KR_MEDICAL_CREDIT"] == 165_000
+    assert by_code["KR_EDUCATION_CREDIT"] == 165_000
+    assert by_code["KR_ISA_EXEMPT"] == 77_000
+    assert "furusato_estimated_limit" not in kr.model_dump(exclude_none=True)
+
+    # JP: life insurance (3 categories = 240k -> 120k income / 70k resident), New NISA, medical vs OTC auto-choice, mortgage, lawful overseas dep
+    jp = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="JP",
+            year=2026,
+            annual_gross=Decimal("6080000"),
+            insurance_annual=Decimal("240000"),
+            isa_or_nisa_annual=Decimal("1200000"),  # 5% = 60,000 * 20.315% = 12,189
+            medical_expense_annual=Decimal("150000"),  # ded = 50,000
+            otc_medicine_annual=Decimal("30000"),  # ded = 18,000 -> medical wins!
+            housing_loan_balance=Decimal("30000000"),  # 0.7% = 210,000
+            overseas_dependents_count=1,
+            overseas_remittance_per_person=Decimal("400000"),  # >= 380k legal threshold
+        )
+    )
+    assert jp.verdict == "ALLOW"
+    jp_codes = {i.code: i.estimated_annual_saving for i in jp.recommended_items}
+    assert jp_codes["JP_LIFE_INSURANCE"] > 0
+    assert jp_codes["JP_NEW_NISA"] == 12_189
+    assert "JP_MEDICAL_DEDUCTION" in jp_codes and "JP_SELF_MEDICATION" not in jp_codes
+    assert jp_codes["JP_HOUSING_LOAN"] == 210_000
+    assert jp_codes["JP_OVERSEAS_DEPENDENT"] > 0
+    assert "card_spending_threshold" not in jp.model_dump(exclude_none=True)
+
+    # JP guardrail: overseas dependent with remittance < 380,000 JPY -> REJECT
+    jp_short = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="JP",
+            year=2026,
+            annual_gross=Decimal("6080000"),
+            overseas_dependents_count=1,
+            overseas_remittance_per_person=Decimal("200000"),
+        )
+    )
+    assert jp_short.verdict == "REJECT"
+    assert jp_short.violations[0].code == "OVERSEAS_REMITTANCE_SHORTFALL"

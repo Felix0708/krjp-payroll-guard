@@ -192,3 +192,27 @@ def test_gemini_api_provider_request_and_response_parsing() -> None:
     assert parsed.tool_calls[0].arguments == {"country": "JP", "hourly_wage": 2300}
     assert parsed.tool_calls[0].thought_signature == "sig-xyz"
     assert parsed.input_tokens == 140 and parsed.output_tokens == 24
+
+
+def test_mock_provider_multiturn_tax_followup_inherits_prior_salary() -> None:
+    provider = MockLLMProvider()
+    messages = [
+        {"role": "user", "content": "한국 2026년 시급 18660원, 기본 209시간, 연장 10시간, 야간 4시간 급여 계산해 줘"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "name": "calculate_payroll",
+                    "arguments": {"country": "KR", "year": 2026, "hourly_wage": 18660.0, "regular_hours": 209.0},
+                }
+            ],
+        },
+        {"role": "tool", "name": "calculate_payroll", "content": '{"verdict": "ALLOW", "gross_pay": 4217160}'},
+        {"role": "assistant", "content": "계산 완료"},
+        {"role": "user", "content": "이 조건으로 절세 방법은?"},
+    ]
+    resp = provider.generate(messages, [])
+    assert resp.tool_calls[0].name == "simulate_tax_optimization"
+    assert resp.tool_calls[0].arguments["country"] == "KR"
+    assert resp.tool_calls[0].arguments["annual_gross"] == 18660.0 * 209.0 * 12.0

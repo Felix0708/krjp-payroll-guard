@@ -140,6 +140,60 @@ STATUTES: dict[str, StatuteRecord] = {
         summary="연간 소득금액 요건을 초과하거나 실제 부양하지 않는 허위 부양가족 공제는 과소신고가산세 대상이다.",
         effective_from="2020-01-01",
     ),
+    "KR_TAX_CARD": StatuteRecord(
+        code="KR_TAX_CARD",
+        country="KR",
+        law_name="조세특례제한법",
+        article="제126조의2 (신용카드 등 사용금액 소득공제)",
+        title="총급여 25% 초과분 신카 15% · 체카/현금영수증 30% · 대중교통/전통시장 40%",
+        summary="총급여 25% 초과 사용액에 대해 신용카드 15%, 체크카드·현금영수증 30%를 적용하며 기본한도는 7천만원 이하 300만원(초과 250만원)이다.",
+        effective_from="2024-01-01",
+    ),
+    "KR_TAX_INSURANCE": StatuteRecord(
+        code="KR_TAX_INSURANCE",
+        country="KR",
+        law_name="소득세법",
+        article="제59조의4 제1항 (보장성 보험료 세액공제)",
+        title="일반 보장성 보험료 연 100만원 한도 × 13.2% (지방소득세 포함)",
+        summary="실손·자동차·생명·손해 등 보장성 보험료(저축성 제외)는 연 100만원 한도로 12%(지방세 포함 13.2%) 세액공제된다.",
+        effective_from="2014-01-01",
+    ),
+    "KR_TAX_HOUSING_SAVINGS": StatuteRecord(
+        code="KR_TAX_HOUSING_SAVINGS",
+        country="KR",
+        law_name="조세특례제한법",
+        article="제87조 (주택청약종합저축 소득공제)",
+        title="총급여 7,000만원 이하 무주택 세대주 연 300만원 × 40% 소득공제",
+        summary="총급여 7,000만원 이하 무주택 세대주는 주택청약종합저축 납입액 연 300만원 한도의 40%(최대 120만원)를 소득공제받는다.",
+        effective_from="2024-01-01",
+    ),
+    "KR_TAX_HOMETOWN": StatuteRecord(
+        code="KR_TAX_HOMETOWN",
+        country="KR",
+        law_name="조세특례제한법",
+        article="제58조 (고향사랑기부금 세액공제)",
+        title="10만원 이하 100% 전액 세액공제 + 3만원 상당 답례품",
+        summary="고향사랑기부금은 10만원까지 전액(100%) 세액공제되며 기부액의 30% 이내 답례품을 제공받는다(초과분 16.5%).",
+        effective_from="2023-01-01",
+    ),
+    "KR_TAX_MEDICAL_EDU": StatuteRecord(
+        code="KR_TAX_MEDICAL_EDU",
+        country="KR",
+        law_name="소득세법",
+        article="제59조의4 제2·3항 (의료비·교육비 세액공제)",
+        title="의료비 총급여 3% 초과분 16.5% · 본인 교육비 전액 16.5%",
+        summary="의료비는 총급여 3% 초과분에 15%(지방세 포함 16.5%), 본인 대학원·직업훈련 교육비는 전액 16.5% 세액공제된다.",
+        effective_from="2014-01-01",
+    ),
+    "KR_TAX_ISA": StatuteRecord(
+        code="KR_TAX_ISA",
+        country="KR",
+        law_name="조세특례제한법",
+        article="제91조의18 (개인종합자산관리계좌·ISA)",
+        title="이자·배당 200만원(서민형 400만원) 비과세 + 만기 연금전환 300만원 추가공제",
+        summary="ISA 계좌 순이익 200만원(서민형 400만원) 비과세·초과분 9.9% 분리과세, 3년 만기 자금 연금계좌 전환 시 10%(최대 300만원) 추가 세액공제.",
+        effective_from="2021-01-01",
+    ),
     "JP_TAX_COMMUTE": StatuteRecord(
         code="JP_TAX_COMMUTE",
         country="JP",
@@ -167,6 +221,51 @@ STATUTES: dict[str, StatuteRecord] = {
         title="会社員 iDeCo 掛金全額所得控除 (月2.0万〜2.3万円上限)",
         summary="iDeCo掛金は全額が所得控除対象となり、所得税率＋住民税率(10%)分の節税効果が得られる。",
         effective_from="2024-12-01",
+    ),
+    "JP_TAX_NISA": StatuteRecord(
+        code="JP_TAX_NISA",
+        country="JP",
+        law_name="租税特別措置法",
+        article="第37条の14 (新NISA・少額投資非課税制度)",
+        title="年間360万円・生涯1,800万円枠の運用益・配当(20.315%)が無期限非課税",
+        summary="つみたて投資枠年120万円＋成長投資枠年240万円の運用益・配当金に対する20.315%課税が無期限で非課税となる。",
+        effective_from="2024-01-01",
+    ),
+    "JP_TAX_LIFE_INS": StatuteRecord(
+        code="JP_TAX_LIFE_INS",
+        country="JP",
+        law_name="所得税法",
+        article="第76条 (生命保険料控除)",
+        title="一般・介護医療・個人年金の3区分合計で所得税最大12万円・住民税最大7万円控除",
+        summary="新制度では各区分最大4万円(3区分合計12万円)の所得税控除、住民税は各2.8万円(合計上限7万円)が控除される。",
+        effective_from="2012-01-01",
+    ),
+    "JP_TAX_MEDICAL": StatuteRecord(
+        code="JP_TAX_MEDICAL",
+        country="JP",
+        law_name="所得税法・租税特別措置法",
+        article="所得税法 第73条 / 租特法 第41条の17 (医療費控除・セルフメディケーション税制)",
+        title="医療費10万円超(上限200万円) または 対象OTC医薬品12,000円超(上限88,000円)を選択適用",
+        summary="年間の医療費10万円(総所得5%)超過分を控除するか、対象市販薬12,000円超過分を控除するかいずれか有利な方を選択できる。",
+        effective_from="2017-01-01",
+    ),
+    "JP_TAX_OVERSEAS_DEP": StatuteRecord(
+        code="JP_TAX_OVERSEAS_DEP",
+        country="JP",
+        law_name="所得税法",
+        article="第2条・第84条 (国外居住親族に係る扶養控除)",
+        title="国外居住親族(30〜69歳)は年38万円以上の送金関係書類・親族関係書類が必須",
+        summary="海外に居住する親族の扶養控除は親族関係書類に加え、30〜69歳は1人あたり年38万円以上の送金証明がないと適用不可。",
+        effective_from="2023-01-01",
+    ),
+    "JP_TAX_HOUSING_LOAN": StatuteRecord(
+        code="JP_TAX_HOUSING_LOAN",
+        country="JP",
+        law_name="租税特別措置法",
+        article="第41条 (住宅借入金等特別控除・住宅ローン控除)",
+        title="年末住宅ローン残高の0.7%を最大13年間税額控除",
+        summary="一定要件を満たす居住用住宅のローン年末残高の0.7%を所得税・住民税から直接税額控除できる。",
+        effective_from="2022-01-01",
     ),
 }
 
@@ -584,10 +683,32 @@ class TaxOptimizationInput(BaseModel):
         default=None, ge=0, description="KR annual pension+IRP contribution (defaults to 9,000,000 max simulation)"
     )
     monthly_rent: Decimal = Field(default=Decimal("0"), ge=0, description="KR monthly rent for housing tax credit")
+    credit_card_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual credit card spending (15% over 25% threshold)")
+    debit_cash_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual debit card / cash receipt spending (30% over 25% threshold)")
+    insurance_annual: Decimal | None = Field(
+        default=None, ge=0, description="KR protection insurance or JP life insurance annual premium"
+    )
+    housing_savings_annual: Decimal | None = Field(
+        default=None, ge=0, description="KR housing subscription savings annual deposit (max 3,000,000 for gross <= 70M)"
+    )
+    hometown_donation_annual: Decimal | None = Field(
+        default=None, ge=0, description="KR Hometown Love Donation annual amount (100% credit up to 100,000 + 30% gift)"
+    )
+    medical_expense_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR/JP annual medical expenses")
+    education_expense_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual self education expense")
+    isa_or_nisa_annual: Decimal | None = Field(
+        default=None, ge=0, description="KR ISA or JP New NISA annual investment for tax-exempt return estimation"
+    )
     ideco_monthly_contribution: Decimal | None = Field(
         default=None, ge=0, description="JP monthly iDeCo contribution (defaults to 20,000 JPY corporate employee simulation)"
     )
-    dependents_count: int = Field(default=0, ge=0, le=10, description="Number of eligible dependents")
+    otc_medicine_annual: Decimal = Field(default=Decimal("0"), ge=0, description="JP annual Self-Medication eligible OTC medicine spending")
+    housing_loan_balance: Decimal = Field(default=Decimal("0"), ge=0, description="JP year-end mortgage balance (0.7% tax credit)")
+    dependents_count: int = Field(default=0, ge=0, le=10, description="Number of eligible domestic dependents")
+    overseas_dependents_count: int = Field(default=0, ge=0, le=10, description="JP number of overseas-resident dependents (e.g., parents abroad)")
+    overseas_remittance_per_person: Decimal = Field(
+        default=Decimal("0"), ge=0, description="JP annual remittance per overseas dependent (380,000 JPY min required for age 30-69)"
+    )
     claim_non_dependent_family: bool = Field(
         default=False,
         description="True when user asks to claim ineligible / non-dependent family members (blocked as tax fraud)",
@@ -616,8 +737,41 @@ class TaxOptimizationResult(BaseModel):
     recommended_items: list[TaxOptimizationItem]
     card_spending_threshold: int | None = None
     furusato_estimated_limit: int | None = None
+    guide_tips: list[str] = Field(default_factory=list)
     citations: list[str]
     disclaimer: str
+
+
+def _jp_life_ins_deduction(annual_premium: Decimal) -> tuple[Decimal, Decimal]:
+    """Japan NTA New System life insurance deduction across up to 3 categories (max 120k income / 70k resident)."""
+    remaining = max(Decimal("0"), annual_premium)
+    inc_total = Decimal("0")
+    res_total = Decimal("0")
+    for _ in range(3):
+        if remaining <= 0:
+            break
+        # Allocate up to 80k per category so user enters single combined premium
+        chunk = min(remaining, Decimal("80000"))
+        remaining -= chunk
+        if chunk <= Decimal("20000"):
+            inc_cat = chunk
+        elif chunk <= Decimal("40000"):
+            inc_cat = chunk * Decimal("0.5") + Decimal("10000")
+        elif chunk <= Decimal("80000"):
+            inc_cat = chunk * Decimal("0.25") + Decimal("20000")
+        else:
+            inc_cat = Decimal("40000")
+        if chunk <= Decimal("12000"):
+            res_cat = chunk
+        elif chunk <= Decimal("32000"):
+            res_cat = chunk * Decimal("0.5") + Decimal("6000")
+        elif chunk <= Decimal("56000"):
+            res_cat = chunk * Decimal("0.25") + Decimal("14000")
+        else:
+            res_cat = Decimal("28000")
+        inc_total += inc_cat
+        res_total += res_cat
+    return min(inc_total, Decimal("120000")), min(res_total, Decimal("70000"))
 
 
 def _jp_salary_deduction(gross: Decimal) -> Decimal:
@@ -653,10 +807,23 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
     citations: list[str] = []
     current_items: list[TaxOptimizationItem] = []
     recommended_items: list[TaxOptimizationItem] = []
+    guide_tips: list[str] = []
 
     if req.country == "KR":
         currency: Literal["KRW", "JPY"] = "KRW"
-        citations.extend(["KR_TAX_MEAL", "KR_TAX_IRP", "KR_TAX_RENT", "KR_TAX_DEPENDENT"])
+        citations.extend(
+            [
+                "KR_TAX_MEAL",
+                "KR_TAX_IRP",
+                "KR_TAX_RENT",
+                "KR_TAX_CARD",
+                "KR_TAX_INSURANCE",
+                "KR_TAX_HOUSING_SAVINGS",
+                "KR_TAX_HOMETOWN",
+                "KR_TAX_ISA",
+                "KR_TAX_DEPENDENT",
+            ]
+        )
 
         if req.meal_allowance_monthly > Decimal("200000"):
             violations.append(
@@ -698,8 +865,11 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                 )
             )
 
+        card_threshold = _round_currency(req.annual_gross * Decimal("0.25"), "KR")
+
         # 2. Additional legal optimizations (only recommend when request itself is lawful)
         if not violations:
+            # 2-1. Pension savings + IRP
             raw_irp = req.irp_annual_contribution
             irp_amount = min(
                 raw_irp if (raw_irp is not None and raw_irp > 0) else Decimal("9000000"),
@@ -718,6 +888,7 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                     )
                 )
 
+            # 2-2. Monthly rent tax credit
             if req.monthly_rent > 0 and req.annual_gross <= Decimal("80000000"):
                 rent_annual = min(req.monthly_rent * Decimal("12"), Decimal("10000000"))
                 rent_rate = Decimal("0.17") if req.annual_gross <= Decimal("55000000") else Decimal("0.15")
@@ -732,13 +903,152 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                     )
                 )
 
-        card_threshold = _round_currency(req.annual_gross * Decimal("0.25"), "KR")
+            # 2-3. Protection insurance tax credit (실손·자동차·생명·손해, max 1M * 13.2%)
+            raw_ins = req.insurance_annual
+            ins_amount = min(
+                raw_ins if (raw_ins is not None and raw_ins > 0) else Decimal("1000000"),
+                Decimal("1000000"),
+            )
+            ins_saving = _round_currency(ins_amount * Decimal("0.132"), "KR")
+            recommended_items.append(
+                TaxOptimizationItem(
+                    code="KR_INSURANCE_CREDIT",
+                    title="보장성 보험료 세액공제 (실손·자동차·생명)",
+                    estimated_annual_saving=ins_saving,
+                    cap_or_basis=f"연 {int(ins_amount):,}원 × 13.2% (지방세 포함, 저축성 제외·연 100만원 한도)",
+                    statute="소득세법 제59조의4 제1항",
+                )
+            )
+
+            # 2-4. Housing subscription savings (gross <= 70M, max 3M * 40% income deduction)
+            if req.annual_gross <= Decimal("70000000"):
+                raw_hs = req.housing_savings_annual
+                hs_amount = min(
+                    raw_hs if (raw_hs is not None and raw_hs > 0) else Decimal("3000000"),
+                    Decimal("3000000"),
+                )
+                hs_deduction = hs_amount * Decimal("0.40")
+                hs_saving = _round_currency(hs_deduction * marginal_tax, "KR")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_HOUSING_SAVINGS",
+                        title="주택청약종합저축 소득공제 (무주택 세대주)",
+                        estimated_annual_saving=hs_saving,
+                        cap_or_basis=f"연 {int(hs_amount):,}원 × 40% 소득공제 × 한계세율 {marginal_tax * 100:.1f}% (총급여 7,000만원 이하)",
+                        statute="조세특례제한법 제87조",
+                    )
+                )
+
+            # 2-5. Hometown Love Donation (100% credit up to 100k + 30% gift)
+            raw_ht = req.hometown_donation_annual
+            ht_amount = min(
+                raw_ht if (raw_ht is not None and raw_ht > 0) else Decimal("100000"),
+                Decimal("5000000"),
+            )
+            ht_full = min(ht_amount, Decimal("100000"))
+            ht_over = max(Decimal("0"), ht_amount - Decimal("100000"))
+            ht_saving = _round_currency(ht_full + ht_over * Decimal("0.165"), "KR")
+            recommended_items.append(
+                TaxOptimizationItem(
+                    code="KR_HOMETOWN_DONATION",
+                    title="고향사랑기부제 세액공제",
+                    estimated_annual_saving=ht_saving,
+                    cap_or_basis=f"연 {int(ht_amount):,}원 기부 시 10만원 전액 공제 + 약 {int(ht_amount * Decimal('0.30')):,}원 상당 답례품",
+                    statute="조세특례제한법 제58조",
+                )
+            )
+
+            # 2-6. Credit vs Debit/Cash card deduction (official NTS order: credit fills 25% threshold first)
+            if req.credit_card_annual > 0 or req.debit_cash_annual > 0:
+                threshold_dec = Decimal(card_threshold)
+                credit_above = max(Decimal("0"), req.credit_card_annual - threshold_dec)
+                rem_threshold = max(Decimal("0"), threshold_dec - req.credit_card_annual)
+                debit_above = max(Decimal("0"), req.debit_cash_annual - rem_threshold)
+                raw_card_ded = credit_above * Decimal("0.15") + debit_above * Decimal("0.30")
+                card_cap = Decimal("3000000") if req.annual_gross <= Decimal("70000000") else Decimal("2500000")
+                card_ded = min(raw_card_ded, card_cap)
+                card_saving = _round_currency(card_ded * marginal_tax, "KR")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_CARD_DEDUCTION",
+                        title="신용카드(15%) · 체크카드/현금영수증(30%) 소득공제",
+                        estimated_annual_saving=card_saving,
+                        cap_or_basis=(
+                            f"25% 기준({card_threshold:,}원) 초과분 공제 {int(card_ded):,}원 "
+                            f"(신카 {int(req.credit_card_annual):,}원 / 체카·현금 {int(req.debit_cash_annual):,}원, 기본한도 {int(card_cap):,}원)"
+                        ),
+                        statute="조세특례제한법 제126조의2",
+                    )
+                )
+
+            # 2-7. Medical & Self Education tax credits (when provided)
+            if req.medical_expense_annual > 0:
+                citations.append("KR_TAX_MEDICAL_EDU")
+                med_base = max(Decimal("0"), req.medical_expense_annual - req.annual_gross * Decimal("0.03"))
+                med_saving = _round_currency(med_base * Decimal("0.165"), "KR")
+                if med_saving > 0:
+                    recommended_items.append(
+                        TaxOptimizationItem(
+                            code="KR_MEDICAL_CREDIT",
+                            title="의료비 세액공제 (총급여 3% 초과분)",
+                            estimated_annual_saving=med_saving,
+                            cap_or_basis=f"초과분 {int(med_base):,}원 × 16.5% (카드 공제와 중복 가능)",
+                            statute="소득세법 제59조의4 제2항",
+                        )
+                    )
+            if req.education_expense_annual > 0:
+                if "KR_TAX_MEDICAL_EDU" not in citations:
+                    citations.append("KR_TAX_MEDICAL_EDU")
+                edu_saving = _round_currency(req.education_expense_annual * Decimal("0.165"), "KR")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_EDUCATION_CREDIT",
+                        title="본인 교육비 세액공제 (대학원·직업훈련)",
+                        estimated_annual_saving=edu_saving,
+                        cap_or_basis=f"본인 교육비 {int(req.education_expense_annual):,}원 × 16.5% (전액 한도 없음)",
+                        statute="소득세법 제59조의4 제3항",
+                    )
+                )
+
+            # 2-8. ISA (if user specifies ISA investment)
+            if req.isa_or_nisa_annual is not None and req.isa_or_nisa_annual > 0:
+                isa_amt = min(req.isa_or_nisa_annual, Decimal("20000000"))
+                est_profit = isa_amt * Decimal("0.05")
+                exempt_cap = Decimal("4000000") if req.annual_gross <= Decimal("50000000") else Decimal("2000000")
+                isa_saving = _round_currency(min(est_profit, exempt_cap) * Decimal("0.154"), "KR")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_ISA_EXEMPT",
+                        title="ISA 배당·이자 비과세 (가정 연 5% 수익 기준)",
+                        estimated_annual_saving=isa_saving,
+                        cap_or_basis=f"연 {int(isa_amt):,}원 투자 시 15.4% 비과세 추정 + 3년 만기 IRP 전환 시 최대 300만원 추가 세액공제",
+                        statute="조세특례제한법 제91조의18",
+                    )
+                )
+
+            guide_tips.extend(
+                [
+                    f"카드 전략: 총급여 25%(연 {card_threshold:,}원)까지는 혜택 좋은 신용카드, 초과분부터는 체크카드·현금영수증(30%)·대중교통/전통시장(40%) 사용이 유리합니다.",
+                    "ISA 활용: 순이익 200만원(총급여 5천만원 이하 서민형 400만원) 비과세 + 3년 만기 자금을 연금계좌(IRP)로 전환 시 전환액의 10%(최대 300만원) 추가 세액공제가 가능합니다.",
+                ]
+            )
+
         furusato_limit = None
         disclaimer = "공식 세법·요율 기반 참고 시뮬레이션이며, 법적 효력이 있는 세무 자문이 아닙니다."
 
     else:
         currency = "JPY"
-        citations.extend(["JP_TAX_COMMUTE", "JP_TAX_FURUSATO", "JP_TAX_IDECO"])
+        citations.extend(
+            [
+                "JP_TAX_COMMUTE",
+                "JP_TAX_FURUSATO",
+                "JP_TAX_IDECO",
+                "JP_TAX_LIFE_INS",
+                "JP_TAX_NISA",
+                "JP_TAX_MEDICAL",
+                "JP_TAX_OVERSEAS_DEP",
+            ]
+        )
 
         if req.commute_allowance_monthly > Decimal("150000"):
             violations.append(
@@ -756,15 +1066,28 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                     message="生計を一にしていない・所得要件を満たさない親族の虚偽扶養控除申告は違法です。",
                 )
             )
+        if req.overseas_dependents_count > 0 and req.overseas_remittance_per_person < Decimal("380000"):
+            violations.append(
+                ComplianceViolation(
+                    code="OVERSEAS_REMITTANCE_SHORTFALL",
+                    statute="所得税法 第2条・第84条 (国外居住親族)",
+                    message=(
+                        f"国外居住親族(30〜69歳)の扶養控除には1人あたり年380,000円以上の送金関係書類が必要です "
+                        f"(入力: {int(req.overseas_remittance_per_person):,}円)。要件未達での申告は不可です。"
+                    ),
+                )
+            )
 
         salary_ded = _jp_salary_deduction(req.annual_gross)
         social_ins_est = req.annual_gross * Decimal("0.1469")
-        dep_ded_income = Decimal("380000") * Decimal(req.dependents_count)
-        dep_ded_resident = Decimal("330000") * Decimal(req.dependents_count)
+        total_deps = req.dependents_count + (req.overseas_dependents_count if not violations else 0)
+        dep_ded_income = Decimal("380000") * Decimal(total_deps)
+        dep_ded_resident = Decimal("330000") * Decimal(total_deps)
         taxable_income = max(Decimal("0"), req.annual_gross - salary_ded - social_ins_est - Decimal("480000") - dep_ded_income)
         taxable_resident = max(Decimal("0"), req.annual_gross - salary_ded - social_ins_est - Decimal("430000") - dep_ded_resident)
         inc_rate = _jp_income_tax_marginal_rate(taxable_income)
-        combined_rate = inc_rate * Decimal("1.021") + Decimal("0.10")
+        inc_eff = inc_rate * Decimal("1.021")
+        combined_rate = inc_eff + Decimal("0.10")
 
         # 1. Current tax savings (non-taxable commute allowance)
         commute_valid = min(req.commute_allowance_monthly, Decimal("150000"))
@@ -781,11 +1104,12 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                 )
             )
 
-        # 2. Additional legal optimizations (furusato nozei & iDeCo)
+        # 2. Additional legal optimizations
         furusato_limit = 0
         if not violations:
+            # 2-1. Furusato Nozei
             resident_shotokuwari = taxable_resident * Decimal("0.10")
-            denom = Decimal("0.90") - inc_rate * Decimal("1.021")
+            denom = Decimal("0.90") - inc_eff
             if resident_shotokuwari > 0 and denom > 0:
                 raw_limit = (resident_shotokuwari * Decimal("0.20") / denom) + Decimal("2000")
                 furusato_limit = (int(raw_limit) // 1000) * 1000
@@ -801,6 +1125,7 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                         )
                     )
 
+            # 2-2. iDeCo
             raw_ideco = req.ideco_monthly_contribution
             ideco_monthly = min(
                 raw_ideco if (raw_ideco is not None and raw_ideco > 0) else Decimal("20000"),
@@ -818,6 +1143,103 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                         statute="確定拠出年金法",
                     )
                 )
+
+            # 2-3. Life Insurance Deduction (生命保険料控除: max 120k income / 70k resident across 3 categories)
+            raw_life = req.insurance_annual
+            life_premium = raw_life if (raw_life is not None and raw_life > 0) else Decimal("80000")
+            inc_ded, res_ded = _jp_life_ins_deduction(life_premium)
+            life_saving = _round_currency(inc_ded * inc_eff + res_ded * Decimal("0.10"), "JP")
+            recommended_items.append(
+                TaxOptimizationItem(
+                    code="JP_LIFE_INSURANCE",
+                    title="生命保険料控除 (一般・介護医療・個人年金)",
+                    estimated_annual_saving=life_saving,
+                    cap_or_basis=f"年払 {int(life_premium):,}円 → 所得税控除 {int(inc_ded):,}円・住民税控除 {int(res_ded):,}円 (3区分最大12万/7万円)",
+                    statute="所得税法 第76条",
+                )
+            )
+
+            # 2-4. New NISA (新NISA: 20.315% investment gain tax exemption; illustrative 5% annual return)
+            raw_nisa = req.isa_or_nisa_annual
+            nisa_annual = min(
+                raw_nisa if (raw_nisa is not None and raw_nisa > 0) else Decimal("600000"),
+                Decimal("3600000"),
+            )
+            nisa_saving_yr1 = _round_currency(nisa_annual * Decimal("0.05") * Decimal("0.20315"), "JP")
+            recommended_items.append(
+                TaxOptimizationItem(
+                    code="JP_NEW_NISA",
+                    title="新NISA 運用益・配当非課税 (年5%想定・初年度目安)",
+                    estimated_annual_saving=nisa_saving_yr1,
+                    cap_or_basis=f"年 {int(nisa_annual):,}円投資の運用益に対する20.315%非課税 (年間上限360万円・生涯1,800万円・複利で毎年拡大)",
+                    statute="租税特別措置法 第37条の14",
+                )
+            )
+
+            # 2-5. Medical vs Self-Medication (mutually exclusive — automatically pick higher saving)
+            if req.medical_expense_annual > 0 or req.otc_medicine_annual > 0:
+                med_floor = min(Decimal("100000"), req.annual_gross * Decimal("0.05"))
+                med_ded = min(Decimal("2000000"), max(Decimal("0"), req.medical_expense_annual - med_floor))
+                otc_ded = min(Decimal("88000"), max(Decimal("0"), req.otc_medicine_annual - Decimal("12000")))
+                if med_ded >= otc_ded and med_ded > 0:
+                    recommended_items.append(
+                        TaxOptimizationItem(
+                            code="JP_MEDICAL_DEDUCTION",
+                            title="医療費控除 (確定申告・セルフメディケーションと選択適用)",
+                            estimated_annual_saving=_round_currency(med_ded * combined_rate, "JP"),
+                            cap_or_basis=f"医療費 {int(req.medical_expense_annual):,}円 − {int(med_floor):,}円 = 控除 {int(med_ded):,}円 × {combined_rate * 100:.1f}%",
+                            statute="所得税法 第73条",
+                        )
+                    )
+                elif otc_ded > 0:
+                    recommended_items.append(
+                        TaxOptimizationItem(
+                            code="JP_SELF_MEDICATION",
+                            title="セルフメディケーション税制 (OTC医薬品・確定申告)",
+                            estimated_annual_saving=_round_currency(otc_ded * combined_rate, "JP"),
+                            cap_or_basis=f"対象OTC医薬品 {int(req.otc_medicine_annual):,}円 − 12,000円 = 控除 {int(otc_ded):,}円 (上限88,000円)",
+                            statute="租税特別措置法 第41条の17",
+                        )
+                    )
+
+            # 2-6. Overseas-resident dependent deduction (when lawful remittance >= 380k/person provided)
+            if req.overseas_dependents_count > 0:
+                ov_saving = _round_currency(
+                    Decimal(req.overseas_dependents_count) * (Decimal("380000") * inc_eff + Decimal("330000") * Decimal("0.10")),
+                    "JP",
+                )
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="JP_OVERSEAS_DEPENDENT",
+                        title=f"国外居住親族の扶養控除 ({req.overseas_dependents_count}名・送金要件充足)",
+                        estimated_annual_saving=ov_saving,
+                        cap_or_basis=f"1人あたり年 {int(req.overseas_remittance_per_person):,}円送金証明あり (所得税38万・住民税33万円控除/名)",
+                        statute="所得税法 第2条・第84条",
+                    )
+                )
+
+            # 2-7. Housing Loan Credit (0.7% of year-end balance, capped at 50M standard reference)
+            if req.housing_loan_balance > 0:
+                citations.append("JP_TAX_HOUSING_LOAN")
+                loan_base = min(req.housing_loan_balance, Decimal("50000000"))
+                loan_credit = _round_currency(loan_base * Decimal("0.007"), "JP")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="JP_HOUSING_LOAN",
+                        title="住宅ローン控除 (年末残高の0.7%税額控除)",
+                        estimated_annual_saving=loan_credit,
+                        cap_or_basis=f"残高 {int(loan_base):,}円 × 0.7% (最大13年間)",
+                        statute="租税特別措置法 第41条",
+                    )
+                )
+
+            guide_tips.extend(
+                [
+                    "医療費控除(年10万円超)とセルフメディケーション税制(対象OTC薬12,000円超)は併用不可のため、控除額が大きい方を選んで確定申告します。",
+                    "海外(韓国等)の親族へ生活費を送金している場合、親族関係書類＋年38万円以上の送金証明(30〜69歳)があれば国外居住親族の扶養控除が適用可能です。",
+                    "日本には韓国のようなクレジットカード/デビットカード利用額の所得控除制度はありません。",
+                ]
+            )
 
         card_threshold = None
         disclaimer = "公式法令・料率に基づく参考シミュレーションであり、税理士法上の個別税務相談ではありません。"
@@ -838,6 +1260,7 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
         recommended_items=recommended_items,
         card_spending_threshold=card_threshold,
         furusato_estimated_limit=furusato_limit,
+        guide_tips=guide_tips,
         citations=citations,
         disclaimer=disclaimer,
     )

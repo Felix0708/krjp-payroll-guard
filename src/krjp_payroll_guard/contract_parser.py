@@ -300,14 +300,14 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
     if country == "KR":
         tax_prompt = (
             f"한국 {year}년 연봉 {int(annual_est):,}원, 식대 {non_taxable_meal:,}원 기준 "
-            "연금저축·IRP 절세 시뮬레이션해 줘"
+            "연금저축·IRP·보험·청약·카드·고향사랑 종합 절세 시뮬레이션해 줘"
         )
         tax_prompt_ja = (
-            f"韓国 {year}年 年収 {int(annual_est):,}ウォン、食費 {non_taxable_meal:,}ウォン基準で節税シミュレーションをして"
+            f"韓国 {year}年 年収 {int(annual_est):,}ウォン、食費 {non_taxable_meal:,}ウォン基準で総合節税シミュレーションをして"
         )
     else:
-        tax_prompt = f"일본 {year}년 연봉 {int(annual_est):,}엔 기준 ふるさと納税 상한과 iDeCo 절세 계산해 줘"
-        tax_prompt_ja = f"日本 {year}年 年収 {int(annual_est):,}円のふるさと納税上限とiDeCo節税額を計算して"
+        tax_prompt = f"일본 {year}년 연봉 {int(annual_est):,}엔 기준 ふるさと納税·iDeCo·생명보험·신NISA 종합 절세 계산해 줘"
+        tax_prompt_ja = f"日本 {year}年 年収 {int(annual_est):,}円のふるさと納税・iDeCo・生命保険・新NISAの総合節税額を計算して"
 
     preview_lines = [ln.strip() for ln in redacted.splitlines() if ln.strip()][:6]
     return ParsedContractSummary(

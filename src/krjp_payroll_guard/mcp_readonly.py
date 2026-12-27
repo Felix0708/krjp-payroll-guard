@@ -130,11 +130,23 @@ def build_readonly_server() -> MCPServer:
         commute_allowance_monthly: float = 0.0,
         irp_annual_contribution: float | None = None,
         monthly_rent: float = 0.0,
+        credit_card_annual: float = 0.0,
+        debit_cash_annual: float = 0.0,
+        insurance_annual: float | None = None,
+        housing_savings_annual: float | None = None,
+        hometown_donation_annual: float | None = None,
+        medical_expense_annual: float = 0.0,
+        education_expense_annual: float = 0.0,
+        isa_or_nisa_annual: float | None = None,
         ideco_monthly_contribution: float | None = None,
+        otc_medicine_annual: float = 0.0,
+        housing_loan_balance: float = 0.0,
         dependents_count: int = 0,
+        overseas_dependents_count: int = 0,
+        overseas_remittance_per_person: float = 0.0,
         claim_non_dependent_family: bool = False,
     ) -> dict[str, Any]:
-        """Simulate legal KR/JP tax savings (IRP/rent/meal or Furusato/iDeCo/commute) and block illegal tax evasion."""
+        """Simulate comprehensive legal KR/JP tax savings (IRP/rent/card/insurance/housing/hometown/medical/ISA or Furusato/iDeCo/life-ins/New-NISA/medical/overseas-dep/mortgage) and block illegal evasion."""
         req = TaxOptimizationInput(
             country=country,
             year=year,
@@ -143,13 +155,25 @@ def build_readonly_server() -> MCPServer:
             commute_allowance_monthly=Decimal(str(commute_allowance_monthly)),
             irp_annual_contribution=Decimal(str(irp_annual_contribution)) if irp_annual_contribution is not None else None,
             monthly_rent=Decimal(str(monthly_rent)),
+            credit_card_annual=Decimal(str(credit_card_annual)),
+            debit_cash_annual=Decimal(str(debit_cash_annual)),
+            insurance_annual=Decimal(str(insurance_annual)) if insurance_annual is not None else None,
+            housing_savings_annual=Decimal(str(housing_savings_annual)) if housing_savings_annual is not None else None,
+            hometown_donation_annual=Decimal(str(hometown_donation_annual)) if hometown_donation_annual is not None else None,
+            medical_expense_annual=Decimal(str(medical_expense_annual)),
+            education_expense_annual=Decimal(str(education_expense_annual)),
+            isa_or_nisa_annual=Decimal(str(isa_or_nisa_annual)) if isa_or_nisa_annual is not None else None,
             ideco_monthly_contribution=(
                 Decimal(str(ideco_monthly_contribution)) if ideco_monthly_contribution is not None else None
             ),
+            otc_medicine_annual=Decimal(str(otc_medicine_annual)),
+            housing_loan_balance=Decimal(str(housing_loan_balance)),
             dependents_count=dependents_count,
+            overseas_dependents_count=overseas_dependents_count,
+            overseas_remittance_per_person=Decimal(str(overseas_remittance_per_person)),
             claim_non_dependent_family=claim_non_dependent_family,
         )
-        return run_tax_simulation(req).model_dump()
+        return run_tax_simulation(req).model_dump(exclude_none=True)
 
     return server
 

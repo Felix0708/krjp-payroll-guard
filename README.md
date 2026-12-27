@@ -42,7 +42,7 @@
 - **`src/krjp_payroll_guard/contract_parser.py`** — 한·일 근로계약서/오퍼레터 PDF 메모리 전용 파서(`pypdf`, 디스크 미저장) + PII 자동 마스킹(한·일 성명, `甲/乙` 계약 당사자명, 주민번호, 전화, 이메일) + 즉시 법령 검증.
 - **`src/krjp_payroll_guard/eval_harness.py`** — 한·일 16개 시나리오(법령·산식·위법 차단·HITL·합법 절세·편법 차단) 자동 평가 및 정량 벤치마크 러너.
 - **`src/krjp_payroll_guard/web_app.py`** — 별도 빌드 없는 Starlette + 단일 HTML 콘솔(한국어/日本語 1클릭 전환, 일반/개발자 2모드, PDF 계약서 분석·절세 진단, HITL 승인/거부 카드, 실시간 텔레메트리 및 SQLite 원장).
-- **`.github/workflows/ci.yml`** — push/PR마다 전체 `pytest`(29개 테스트)와 결정적 16케이스 Eval Harness 자동 실행.
+- **`.github/workflows/ci.yml`** — push/PR마다 전체 `pytest`(31개 테스트)와 결정적 16케이스 Eval Harness 자동 실행.
 
 ### 실측 벤치마크 결과
 
@@ -140,7 +140,7 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 - **`src/krjp_payroll_guard/contract_parser.py`** — 日韓雇用契約書・オファーレター PDF のインメモリ解析（`pypdf`、ディスク保存ゼロ）＋ PII 自動マスキング（日韓氏名、甲・乙契約当事者名、住民番号、電話、メール）＋即時法令チェック。
 - **`src/krjp_payroll_guard/eval_harness.py`** — 日韓 16 ケース（法令・計算・違法遮断・HITL・合法節税・違法節税ブロック）の評価スイートおよび定量ベンチマーク実行ツール。
 - **`src/krjp_payroll_guard/web_app.py`** — ビルド不要の Starlette＋単一 HTML コンソール（日本語／韓国語 1クリック切替、一般／開発者 2モード、PDF 契約書・節税解析、インライン HITL 承認・却下カード、リアルタイムテレメトリ・SQLite 台帳）。
-- **`.github/workflows/ci.yml`** — Push / PR ごとに全 `pytest`（29件）および決定的 16 ケース Eval Harness を自動実行。
+- **`.github/workflows/ci.yml`** — Push / PR ごとに全 `pytest`（31件）および決定的 16 ケース Eval Harness を自動実行。
 
 ### 実測ベンチマーク結果
 

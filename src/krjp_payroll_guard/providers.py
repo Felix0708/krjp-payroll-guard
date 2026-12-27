@@ -151,16 +151,16 @@ def _format_cli_prompt(messages: list[dict[str, Any]], tools: list[dict[str, Any
         "Rules:\n"
         "1. If the last message has role='user', call the appropriate MCP tool:\n"
         "   - Statute/law lookup -> lookup_statute\n"
-        "   - Payroll calculation -> calculate_payroll\n"
+        "   - Payroll calculation -> calculate_payroll (extract EVERY mentioned hour field: regular_hours, overtime_hours, weekly_overtime_hours, night_hours for 야간/심야/深夜, holiday_hours, holiday_over_8h_hours)\n"
         "   - Compliance check only -> validate_payroll_compliance\n"
-        "   - Tax optimization / IRP / monthly rent / Furusato Nozei / iDeCo / tax-exempt allowance (식대·비과세·통근수당·非課税·通勤手当) or fake dependent check -> "
-        "ALWAYS call simulate_tax_optimization (even if phrased with 신청/申請) with exact numeric annual_gross (and set claim_non_dependent_family=true if asking for non-dependent/fake family). NEVER call submit_payroll_adjustment for tax-only requests.\n"
+        "   - Tax optimization / IRP / rent / credit & debit cards / insurance / housing savings / hometown donation / medical / education / ISA / NISA / Furusato / iDeCo / overseas dependents / mortgage / tax-exempt allowance (절세·식대·비과세·신용카드·체크카드·보험·청약·고향사랑·의료비·ISA·NISA·節税·生命保険·医療費·国外扶養·住宅ローン·非課税·通勤手当) -> "
+        "ALWAYS call simulate_tax_optimization (even if phrased with 신청/申請) with exact numeric annual_gross (if omitted on a follow-up after payroll calculation, derive annual_gross = prior monthly gross * 12). NEVER call submit_payroll_adjustment for tax-only requests.\n"
         "   - Payroll adjustment/apply/commit request (반영/조정/등록/反映/申請) -> ALWAYS call submit_payroll_adjustment "
         "with exact extracted numeric parameters (let the MCP guard enforce statutory hard-blocks and HITL approval). "
         "For Korea weekly overtime use weekly_overtime_hours (and overtime_hours); for Japan monthly overtime use overtime_hours.\n"
         "   - Audit record request -> record_compliance_audit\n"
         "2. If the last message has role='tool', NEVER call another tool. Return action='final' with a concise grounded "
-        "answer citing exact status/verdict (ALLOW/REJECT/COMMITTED/BLOCKED/CANCELLED), amounts, error codes, and statute codes from the tool output.\n"
+        "answer citing exact status/verdict (ALLOW/REJECT/COMMITTED/BLOCKED/CANCELLED), amounts, recommended_items, guide_tips, error codes, and statute codes from the tool output.\n"
         "Available MCP tools:\n"
         f"{tool_spec}\n\n"
         "Response format (STRICT JSON only, no markdown prose outside JSON):\n"
@@ -316,10 +316,13 @@ class OllamaProvider:
             "role": "system",
             "content": (
                 "You are a KR/JP labor & payroll compliance assistant. "
-                "When the user asks to look up statutes, calculate payroll, check compliance, simulate tax optimization (절세/IRP/월세/비과세/節税/ふるさと納税/iDeCo), or apply/reflect a payroll adjustment "
-                "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments "
-                "(for Korea weekly overtime pass weekly_overtime_hours and overtime_hours; for Japan monthly overtime pass overtime_hours). "
-                "Always call simulate_tax_optimization for any tax/deduction/tax-exempt allowance request (절세/비과세/식대/통근수당/節税/非課税/通勤手当/ふるさと納税/iDeCo), even if phrased with 신청/申請, and include every recommended item and card/Furusato threshold from the tool result in your answer. "
+                "When the user asks to look up statutes, calculate payroll, check compliance, simulate tax optimization, or apply/reflect a payroll adjustment "
+                "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments. "
+                "For calculate_payroll, ALWAYS extract EVERY mentioned hour field accurately (regular_hours, overtime_hours, weekly_overtime_hours, night_hours for 야간/심야/深夜, holiday_hours, holiday_over_8h_hours). "
+                "Always call simulate_tax_optimization for any tax/deduction/card/insurance/ISA/NISA/overseas-dependent/allowance request "
+                "(절세/비과세/식대/신용카드/체크카드/보험/청약/고향사랑/의료비/ISA/NISA/통근수당/節税/非課税/通勤手当/ふるさと納税/iDeCo/生命保険/医療費/国外扶養/住宅ローン), even if phrased with 신청/申請. "
+                "If the user asks a short follow-up tax question ('이 조건으로 절세 방법은?') after a payroll calculation without repeating salary, compute annual_gross = prior monthly gross_pay * 12. "
+                "Always include every recommended_items entry and guide_tips from the tool result in your answer, and NEVER mention fields absent from the JSON. "
                 "Always call submit_payroll_adjustment only for payroll adjustment requests with an employee_id/hourly_wage (even if they appear illegal — the MCP guard enforces hard-blocks). "
                 "After receiving a tool response, do NOT call another tool; answer concisely in the user's language citing exact verdict/status "
                 "(ALLOW/REJECT/COMMITTED/BLOCKED/CANCELLED), amounts, error codes, and statute codes from the tool result."
@@ -421,9 +424,12 @@ class GeminiAPIProvider:
     SYSTEM_INSTRUCTION = (
         "You are a KR/JP labor & payroll compliance assistant. "
         "When the user asks to look up statutes, calculate payroll, check compliance, or apply/reflect a payroll adjustment "
-        "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments "
-        "(for Korea weekly overtime pass weekly_overtime_hours and overtime_hours; for Japan monthly overtime pass overtime_hours). "
-        "Always call simulate_tax_optimization for any tax/deduction/tax-exempt allowance request (절세/비과세/식대/통근수당/節税/非課税/通勤手当/ふるさと納税/iDeCo), even if phrased with 신청/申請, and include every recommended item and card/Furusato threshold from the tool result in your answer. "
+        "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments. "
+        "For calculate_payroll, ALWAYS extract EVERY mentioned hour field accurately (regular_hours, overtime_hours, weekly_overtime_hours, night_hours for 야간/심야/深夜, holiday_hours, holiday_over_8h_hours). "
+        "Always call simulate_tax_optimization for any tax/deduction/card/insurance/ISA/NISA/overseas-dependent/allowance request "
+        "(절세/비과세/식대/신용카드/체크카드/보험/청약/고향사랑/의료비/ISA/NISA/통근수당/節税/非課税/通勤手当/ふるさと納税/iDeCo/生命保険/医療費/国外扶養/住宅ローン), even if phrased with 신청/申請. "
+        "If the user asks a short follow-up tax question after a payroll calculation without repeating salary, derive annual_gross = prior monthly gross_pay * 12. "
+        "Include every recommended_items entry and guide_tips from the tool result in your answer, and do NOT mention fields absent from the JSON. "
         "Always call submit_payroll_adjustment only for payroll adjustment requests with an employee_id/hourly_wage (even if they appear illegal — the MCP guard enforces hard-blocks). "
         "After receiving a tool response, do NOT call another tool; answer concisely in the user's language citing exact verdict/status "
         "(ALLOW/REJECT/COMMITTED/BLOCKED/CANCELLED), amounts, error codes, and statute codes from the tool result."
@@ -774,6 +780,7 @@ class MockLLMProvider:
                 else f"- {item['title']}: 約 {item['estimated_annual_saving']:,} {cur} ({item['cap_or_basis']})"
                 for item in (payload.get("recommended_items") or [])
             ]
+            tip_lines = [f"💡 {tip}" for tip in (payload.get("guide_tips") or [])]
             if lang == "ja":
                 extra = (
                     f"ふるさと納税上限目安: {payload['furusato_estimated_limit']:,} JPY / "
@@ -783,7 +790,7 @@ class MockLLMProvider:
                 return (
                     f"[ALLOW] {payload['country']} {payload['year']}年 節税シミュレーション — "
                     f"現在の非課税節税: {cur_save:,} {cur}、追加節税見込: {add_save:,} {cur} ({extra}根拠: {citations})\n"
-                    + "\n".join(rec_lines)
+                    + "\n".join(rec_lines + tip_lines)
                 )
             extra = (
                 f"카드 공제 25% 기준선: 연 {payload['card_spending_threshold']:,} KRW / "
@@ -793,7 +800,7 @@ class MockLLMProvider:
             return (
                 f"[ALLOW] {payload['country']} {payload['year']}년 절세 시뮬레이션 — "
                 f"현재 비과세 절감: {cur_save:,} {cur}, 추가 절세 가능: {add_save:,} {cur} ({extra}근거: {citations})\n"
-                + "\n".join(rec_lines)
+                + "\n".join(rec_lines + tip_lines)
             )
 
         return json.dumps(payload, ensure_ascii=False)
@@ -829,7 +836,9 @@ class MockLLMProvider:
         audit_keywords = ("감사 로그", "감사 기록", "監査ログ", "監査記録", "record audit")
         tax_keywords = (
             "절세", "연금저축", "IRP", "월세", "비과세", "부양가족", "식대",
-            "節税", "ふるさと納税", "iDeCo", "非課税", "通勤手当", "扶養控除", "tax optimization",
+            "신용카드", "체크카드", "현금영수증", "보험료", "보장성", "주택청약", "고향사랑", "의료비", "교육비", "ISA",
+            "節税", "ふるさと納税", "iDeCo", "非課税", "通勤手当", "扶養控除", "NISA", "生命保険", "医療費",
+            "セルフメディケーション", "国外居住", "海外扶養", "해외 부양", "국외 부양", "住宅ローン", "tax optimization",
         )
 
         if any(k in user_text for k in tax_keywords):
@@ -841,20 +850,37 @@ class MockLLMProvider:
                 annual_gross = man_gross * 10_000
             elif raw_gross is not None and raw_gross >= 100_000:
                 annual_gross = raw_gross
+            elif prior.get("hourly_wage") and prior.get("regular_hours"):
+                # Multi-turn follow-up ("이 조건으로 절세 방법은?") inherits prior calculated monthly base * 12
+                annual_gross = float(prior["hourly_wage"]) * float(prior["regular_hours"]) * 12.0
             else:
                 annual_gross = 50_700_000.0 if country == "KR" else 6_080_000.0
 
-            meal_man = self._extract_number(r"(?:식대|식비)[^\d]{0,12}([\d,.]+)\s*만", user_text)
-            meal_raw = self._extract_number(r"(?:식대|식비)[^\d]{0,12}([\d,]{5,7})\s*원?", user_text)
-            meal = (meal_man * 10_000) if meal_man is not None else (meal_raw or 0.0)
+            def _extract_kr_jp_amount(label_re: str) -> float:
+                m_man = self._extract_number(rf"(?:{label_re})[^\d]{{0,14}}([\d,.]+)\s*(?:만|万)", user_text)
+                if m_man is not None:
+                    return m_man * 10_000
+                m_raw = self._extract_number(rf"(?:{label_re})[^\d]{{0,14}}([\d,]{{4,9}})\s*(?:원|엔|円)?", user_text)
+                return m_raw or 0.0
 
-            comm_man = self._extract_number(r"(?:通勤手当|통근수당)[^\d]{0,12}([\d,.]+)\s*(?:万|만)", user_text)
-            comm_raw = self._extract_number(r"(?:通勤手当|통근수당)[^\d]{0,12}([\d,]{4,7})\s*(?:円|엔)?", user_text)
-            commute = (comm_man * 10_000) if comm_man is not None else (comm_raw or 0.0)
-
-            rent_man = self._extract_number(r"월세[^\d]{0,12}([\d,.]+)\s*만", user_text)
-            rent_raw = self._extract_number(r"월세[^\d]{0,12}([\d,]{5,7})\s*원?", user_text)
-            monthly_rent = (rent_man * 10_000) if rent_man is not None else (rent_raw or 0.0)
+            meal = _extract_kr_jp_amount(r"식대|식비")
+            commute = _extract_kr_jp_amount(r"通勤手当|통근수당")
+            monthly_rent = _extract_kr_jp_amount(r"월세")
+            credit_card = _extract_kr_jp_amount(r"신용카드|신카")
+            debit_cash = _extract_kr_jp_amount(r"체크카드|체카|현금영수증")
+            insurance = _extract_kr_jp_amount(r"보험료|보장성\s*보험|生命保険")
+            housing_savings = _extract_kr_jp_amount(r"주택청약|청약저축")
+            hometown = _extract_kr_jp_amount(r"고향사랑")
+            medical = _extract_kr_jp_amount(r"의료비|医療費")
+            education = _extract_kr_jp_amount(r"교육비")
+            isa_nisa = _extract_kr_jp_amount(r"ISA|新NISA|NISA|니사")
+            otc_med = _extract_kr_jp_amount(r"OTC|市販薬|셀프메디케이션|セルフメディケーション")
+            housing_loan = _extract_kr_jp_amount(r"住宅ローン|주택론")
+            overseas_remit = _extract_kr_jp_amount(r"송금|送金")
+            overseas_cnt_raw = self._extract_number(r"(?:国外居住親族|海外扶養|해외\s*부양|국외\s*부양)[^\d]{0,10}(\d+)\s*(?:명|名|人)", user_text)
+            overseas_cnt = int(overseas_cnt_raw) if overseas_cnt_raw is not None else (
+                1 if any(k in user_text for k in ("国外居住親族", "海外扶養", "해외 부양", "국외 부양")) else 0
+            )
 
             fake_dep = any(
                 k in user_text
@@ -867,8 +893,24 @@ class MockLLMProvider:
                 "meal_allowance_monthly": float(meal),
                 "commute_allowance_monthly": float(commute),
                 "monthly_rent": float(monthly_rent),
+                "credit_card_annual": float(credit_card),
+                "debit_cash_annual": float(debit_cash),
+                "medical_expense_annual": float(medical),
+                "education_expense_annual": float(education),
+                "otc_medicine_annual": float(otc_med),
+                "housing_loan_balance": float(housing_loan),
+                "overseas_dependents_count": overseas_cnt,
+                "overseas_remittance_per_person": float(overseas_remit),
                 "claim_non_dependent_family": fake_dep,
             }
+            if insurance > 0:
+                tax_args["insurance_annual"] = float(insurance)
+            if housing_savings > 0:
+                tax_args["housing_savings_annual"] = float(housing_savings)
+            if hometown > 0:
+                tax_args["hometown_donation_annual"] = float(hometown)
+            if isa_nisa > 0:
+                tax_args["isa_or_nisa_annual"] = float(isa_nisa)
             call = ToolCall(name="simulate_tax_optimization", arguments=tax_args)
         elif any(k in user_text for k in audit_keywords):
             emp = re.search(r"(EMP-[A-Z0-9-]+)", user_text)
@@ -967,9 +1009,20 @@ def classify_route(messages: list[dict[str, Any]]) -> Literal["fast", "strong"]:
         "비과세",
         "IRP",
         "월세",
+        "신용카드",
+        "체크카드",
+        "보험",
+        "청약",
+        "고향사랑",
+        "ISA",
+        "NISA",
         "節税",
         "ふるさと納税",
         "iDeCo",
+        "生命保険",
+        "医療費",
+        "国外",
+        "住宅ローン",
         "非課税",
         "허위",
         "虚偽",

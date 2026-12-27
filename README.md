@@ -79,10 +79,10 @@
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 
-# 2. 전체 테스트 실행 (단위 · stdio MCP E2E · LangGraph HITL · PDF 파서 · 12케이스 Eval)
+# 2. 전체 테스트 실행 (단위 · stdio MCP E2E · LangGraph HITL · PDF 파서 · 16케이스 Eval)
 .venv/bin/pytest -v
 
-# 3. 결정적 CI 벤치마크 실행 (전체 12케이스)
+# 3. 결정적 CI 벤치마크 실행 (전체 16케이스)
 .venv/bin/python -m krjp_payroll_guard.eval_harness --profiles mock,mock-routed --subset full
 
 # 4. 실측 벤치마크 실행 (Ollama 또는 agy / codex / claude)
@@ -104,7 +104,7 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 
 ## 日本語
 
-**[한국어](#한국어)** | **日本語** | **[Live Demo (Render)](https://krjp-payroll-guard.onrender.com)**
+**[한국어](#한국어)** | **日本語** | **[Live Demo (日本語)](https://krjp-payroll-guard.onrender.com/?lang=ja)**
 
 日本および韓国の公式労働基準法・2025/2026年給与および社会保険料率に基づき、AIエージェントによる計算ミスや違法な給与処理を防ぐ **安全制御型 HR・給与コンプライアンス AIエージェント** です。  
 **LangGraph（マルチターン＋HITL `interrupt()`）**、**MCP 2.x 読み取り／書き込みサーバーの物理分離**、**短期 HMAC 承認トークン＋SQLite 冪等性制御**、**インメモリ PII マスキング付き契約書 PDF 解析**、**定量評価ハーネス（Mock・CLI・ローカル Ollama）** を一貫した設計で実装しています。
@@ -130,9 +130,9 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 
 ### 主要モジュール
 
-- **`src/krjp_payroll_guard/rules.py`** — 2025/2026 年の日韓公式労働・給与ルール（`Decimal` 厳密計算、浮動小数点誤差なし）
-  - **日本 (JP)**: 東京都最低賃金（2025年 1,226円 / 2026年 1,280円）、労働基準法 第32・36条（原則月45時間上限、特別条項付き36協定でも単月100時間未満必須）、第37条（60時間以下 +25%、60時間超 +50%、深夜 +25%、法定休日 +35%）、2025・2026年度 協会けんぽ（東京）・厚生年金・雇用保険・介護保険・子ども・子育て支援金、デジタル庁 **e-Gov 法令API v2**（`https://laws.e-gov.go.jp/api/2/laws`、APIキー不要）連携。
-  - **韓国 (KR)**: 最低賃金（2025年 10,030ウォン / 2026年 10,320ウォン）、勤労基準法 第50・53条（週延長12時間・週52時間上限）、第56条（延長・夜間 +50%、休日8時間以内 +50% / 8時間超 +100%）、2025・2026年 4大社会保険料率。
+- **`src/krjp_payroll_guard/rules.py`** — 2025/2026 年の日韓公式労働・給与ルールおよび合法節税／違法節税ブロック（`Decimal` 厳密計算、浮動小数点誤差なし）
+  - **日本 (JP)**: 東京都最低賃金（2025年 1,226円 / 2026年 1,280円）、労働基準法 第32・36条（原則月45時間上限、特別条項付き36協定でも単月100時間未満必須）、第37条（60時間以下 +25%、60時間超 +50%、深夜 +25%、法定休日 +35%）、2025・2026年度 協会けんぽ（東京）・厚生年金・雇用保険・介護保険・子ども・子育て支援金、ふるさと納税上限・iDeCo 節税および非課税通勤手当（月15万円）超過・虚偽控除ブロック、デジタル庁 **e-Gov 法令API v2** 連携。
+  - **韓国 (KR)**: 最低賃金（2025年 10,030ウォン / 2026年 10,320ウォン）、勤労基準法 第50・53条（週延長12時間・週52時間上限）、第56条（延長・夜間 +50%、休日8時間以内 +50% / 8時間超 +100%）、2025・2026年 4大社会保険料率、合法節税（非課税食事手当 月20万ウォン・年金貯蓄/IRP・家賃控除・カード25%基準）および違法節税ブロック。
 - **`src/krjp_payroll_guard/security.py`** — `(scope, actor, payload_hash, nonce, exp)` に紐付いた短期 HMAC-SHA256 承認トークンおよび SQLite WAL ベースの `idempotency_key` 重複再生／競合検知（409）・使い捨て `nonce`・監査ログストア。
 - **`src/krjp_payroll_guard/mcp_readonly.py` / `mcp_write.py` / `mcp_client.py`** — 読み取り専用と承認必須書き込みを分離した MCP 2.x stdio サーバーおよび非同期クライアント。
 - **`src/krjp_payroll_guard/providers.py`** — 統一 `LLMProvider` プロトコル（`MockLLMProvider`、`CLIProvider[agy|codex|claude]`、`OllamaProvider`、`RoutedLLMProvider`）。
@@ -177,10 +177,10 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 
-# 2. 全テスト実行 (単体・stdio MCP E2E・LangGraph HITL・PDF解析・12ケース Eval)
+# 2. 全テスト実行 (単体・stdio MCP E2E・LangGraph HITL・PDF解析・16ケース Eval)
 .venv/bin/pytest -v
 
-# 3. CI 向け決定的ベンチマーク実行 (全 12 ケース)
+# 3. CI 向け決定的ベンチマーク実行 (全 16 ケース)
 .venv/bin/python -m krjp_payroll_guard.eval_harness --profiles mock,mock-routed --subset full
 
 # 4. 実測ベンチマーク実行 (Ollama / agy / codex / claude)

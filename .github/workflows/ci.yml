@@ -19,5 +19,5 @@ jobs:
           pip install -e ".[dev]"
       - name: Run unit, MCP stdio E2E, LangGraph HITL, Web UI, and Eval Harness tests
         run: pytest -v
-      - name: Generate deterministic CI benchmark table (12 KR/JP cases)
+      - name: Generate deterministic CI benchmark table (16 KR/JP cases)
         run: python -m krjp_payroll_guard.eval_harness --profiles mock,mock-routed --subset full

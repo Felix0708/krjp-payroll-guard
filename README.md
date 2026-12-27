@@ -91,8 +91,13 @@ python3.12 -m venv .venv
   --subset full \
   --output-dir benchmarks/ollama_full
 
-# 5. 웹 콘솔 실행 (http://127.0.0.1:8000)
+# 5. 로컬 웹 콘솔 실행 (http://127.0.0.1:8000 — Ollama/AGY/Mock 전부 활성)
 .venv/bin/python -m krjp_payroll_guard.web_app
+
+# 6. 공개 라이브 데모 배포 (Render Blueprint: render.yaml / Docker)
+# - PUBLIC_DEMO_MODE=1 자동 적용 (로컬 CLI 숨김 · 분당 30회 Rate Limit · /healthz)
+# - 선택: Render 환경변수에 무료 GEMINI_API_KEY 입력 시 라이브 Gemini API Tool Calling 활성화
+docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_MODE=1 krjp-payroll-guard
 ```
 
 ---
@@ -184,6 +189,11 @@ python3.12 -m venv .venv
   --subset full \
   --output-dir benchmarks/ollama_full
 
-# 5. Web コンソール起動 (http://127.0.0.1:8000)
+# 5. ローカル Web コンソール起動 (http://127.0.0.1:8000 — Ollama/AGY/Mock 全対応)
 .venv/bin/python -m krjp_payroll_guard.web_app
+
+# 6. 公開ライブデモ配備 (Render Blueprint: render.yaml / Docker)
+# - PUBLIC_DEMO_MODE=1 自動適用（ローカル CLI 非表示・レート制限・/healthz）
+# - 任意: 環境変数 GEMINI_API_KEY 設定で無料 Gemini API ネイティブ Tool Calling 有効化
+docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_MODE=1 krjp-payroll-guard
 ```

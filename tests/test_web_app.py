@@ -79,3 +79,37 @@ def test_web_ui_readonly_hitl_and_hard_block(tmp_path: Path) -> None:
     assert blocked["status"] == "completed"
     assert "[BLOCKED]" in blocked["response"]
     assert len(blocked["ledger"]["adjustments"]) == 1  # unchanged
+
+
+def test_public_demo_mode_isolates_local_profiles_and_healthz(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    app = create_web_app(
+        db_path=tmp_path / "pub.sqlite3",
+        approval_secret="public-demo-secret-0123456789abcdef",
+        check_external_status=False,
+        public_demo_mode=True,
+    )
+    client = TestClient(app)
+
+    hz = client.get("/healthz")
+    assert hz.status_code == 200
+    assert hz.json() == {"status": "ok", "public_demo_mode": True}
+
+    st = client.get("/api/status").json()
+    assert st["public_demo_mode"] is True
+    assert st["profiles"] == ["mock", "mock-routed"]
+    assert "ollama-7b" not in st["profiles"]
+
+    # Local-only profile must be rejected in public demo mode
+    denied = client.post(
+        "/api/chat",
+        json={"thread_id": "pub-1", "profile": "ollama-7b", "message": "hello"},
+    )
+    assert denied.status_code == 500
+
+    # Setting GEMINI_API_KEY automatically unlocks gemini-* profiles in public demo mode
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
+    st_gem = client.get("/api/status").json()
+    assert "gemini-routed" in st_gem["profiles"]
+    assert st_gem["default_profile"] == "gemini-routed"
+    assert st_gem["engines"]["gemini_api"] is True

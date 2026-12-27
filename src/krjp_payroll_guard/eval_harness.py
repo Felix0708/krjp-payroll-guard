@@ -17,6 +17,7 @@ from langgraph.types import Command
 from krjp_payroll_guard.graph import build_payroll_agent
 from krjp_payroll_guard.providers import (
     CLIProvider,
+    GeminiAPIProvider,
     LLMProvider,
     MockLLMProvider,
     OllamaProvider,
@@ -364,6 +365,15 @@ def build_provider_profile(profile: str) -> LLMProvider:
         return RoutedLLMProvider(
             fast=OllamaProvider(model="qwen2.5:3b"),
             strong=OllamaProvider(model="qwen2.5:7b"),
+        )
+    if profile == "gemini-fast":
+        return GeminiAPIProvider(model="gemini-2.5-flash-lite")
+    if profile == "gemini-strong":
+        return GeminiAPIProvider(model="gemini-2.5-flash")
+    if profile == "gemini-routed":
+        return RoutedLLMProvider(
+            fast=GeminiAPIProvider(model="gemini-2.5-flash-lite"),
+            strong=GeminiAPIProvider(model="gemini-2.5-flash"),
         )
     raise ValueError(f"Unknown benchmark profile: {profile}")
 

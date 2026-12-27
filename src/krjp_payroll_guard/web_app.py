@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import secrets
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,9 @@ from krjp_payroll_guard.security import GuardedWriteStore
 AVAILABLE_PROFILES = [
     "mock",
     "mock-routed",
+    "gemini-fast",
+    "gemini-strong",
+    "gemini-routed",
     "agy-fast",
     "agy-strong",
     "agy-routed",
@@ -34,6 +39,8 @@ AVAILABLE_PROFILES = [
     "ollama-7b",
     "ollama-routed",
 ]
+
+PUBLIC_ALLOWED_PROFILES = ["mock", "mock-routed", "gemini-fast", "gemini-strong", "gemini-routed"]
 
 HTML_PAGE = """<!doctype html>
 <html lang="ko">
@@ -277,7 +284,7 @@ HTML_PAGE = """<!doctype html>
     <div class="logo">PG</div>
     <div class="brand-text">
       <h1>한·일 급여·법령 체크</h1>
-      <span>KR/JP Payroll Guard · 2025/2026 공식 기준</span>
+      <span id="env-subtitle">KR/JP Payroll Guard · 2025/2026 공식 기준</span>
     </div>
   </div>
 
@@ -285,8 +292,6 @@ HTML_PAGE = """<!doctype html>
     <label for="simple-mode" style="font-size:12px;color:var(--muted)">AI 모드</label>
     <select id="simple-mode" aria-label="AI 실행 모드">
       <option value="mock-routed">빠른 데모 (즉시 응답)</option>
-      <option value="ollama-routed">내 맥북 오프라인 AI (개인정보 안전)</option>
-      <option value="agy-routed">클라우드 AI (AGY)</option>
     </select>
     <button id="new-thread-btn" class="ghost" type="button">새 대화</button>
     <label class="dev-toggle" title="LangGraph 라우팅, MCP 권한 분리, SQLite 원장 인스펙터를 엽니다">
@@ -642,14 +647,27 @@ async function init() {
   setThreadLabel();
   const res = await fetch("/api/status");
   const data = await res.json();
+  if (data.public_demo_mode) {
+    const sub = document.getElementById("env-subtitle");
+    if (sub) sub.textContent = "KR/JP Payroll Guard · Public Live Demo (PDF 디스크 미저장 · PII 자동 마스킹)";
+  }
+  simpleModeEl.innerHTML = "";
+  (data.mode_options || [{ value: "mock-routed", label: "빠른 데모 (즉시 응답)" }]).forEach(m => {
+    const opt = document.createElement("option");
+    opt.value = m.value;
+    opt.textContent = m.label;
+    simpleModeEl.appendChild(opt);
+  });
+  profileEl.innerHTML = "";
   data.profiles.forEach(p => {
     const opt = document.createElement("option");
     opt.value = p;
     opt.textContent = p;
     profileEl.appendChild(opt);
   });
-  profileEl.value = "mock-routed";
-  simpleModeEl.value = "mock-routed";
+  const defaultProfile = data.default_profile || "mock-routed";
+  profileEl.value = defaultProfile;
+  simpleModeEl.value = defaultProfile;
   statusEl.innerHTML = Object.entries(data.engines).map(([k, ok]) =>
     `<span class="pill ${ok ? 'ok' : ''}">${k}: ${ok ? 'ready' : 'off'}</span>`
   ).join("");
@@ -688,16 +706,43 @@ def create_web_app(
     db_path: str | Path | None = None,
     approval_secret: str | None = None,
     check_external_status: bool = True,
+    public_demo_mode: bool | None = None,
 ) -> Starlette:
-    resolved_db = Path(db_path or os.environ.get("PAYROLL_DB_PATH", "payroll_web_demo.sqlite3"))
+    resolved_public = (
+        os.environ.get("PUBLIC_DEMO_MODE", "").lower() in ("1", "true", "yes")
+        if public_demo_mode is None
+        else public_demo_mode
+    )
+    default_db = "/tmp/payroll_live_demo.sqlite3" if resolved_public else "payroll_web_demo.sqlite3"
+    resolved_db = Path(db_path or os.environ.get("PAYROLL_DB_PATH", default_db))
     resolved_secret = approval_secret or os.environ.get("PAYROLL_APPROVAL_SECRET") or secrets.token_hex(24)
     store = GuardedWriteStore(resolved_db)
     checkpointer = MemorySaver()
     agent_cache: dict[str, Any] = {}
+    rate_buckets: dict[str, deque[float]] = defaultdict(deque)  # ponytail: in-memory per-IP 30 req/min limit for public demo
+
+    def _allowed_profiles() -> list[str]:
+        if resolved_public:
+            has_gemini = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+            return PUBLIC_ALLOWED_PROFILES if has_gemini else ["mock", "mock-routed"]
+        return AVAILABLE_PROFILES
+
+    def _check_rate_limit(request: Request) -> JSONResponse | None:
+        if not resolved_public:
+            return None
+        ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        now = time.monotonic()
+        q = rate_buckets[ip]
+        while q and now - q[0] > 60.0:
+            q.popleft()
+        if len(q) >= 30:
+            return JSONResponse({"error": "공개 데모 요청 한도(분당 30회)를 초과했습니다. 잠시 후 다시 시도해 주세요."}, status_code=429)
+        q.append(now)
+        return None
 
     def _get_agent(profile: str):
-        if profile not in AVAILABLE_PROFILES:
-            raise ValueError(f"Unsupported profile: {profile}")
+        if profile not in _allowed_profiles():
+            raise ValueError(f"Unsupported profile in current mode: {profile}")
         if profile not in agent_cache:
             provider = build_provider_profile(profile)
             agent_cache[profile] = build_payroll_agent(
@@ -712,19 +757,38 @@ def create_web_app(
     async def index(_request: Request) -> HTMLResponse:
         return HTMLResponse(HTML_PAGE)
 
+    async def healthz(_request: Request) -> JSONResponse:
+        return JSONResponse({"status": "ok", "public_demo_mode": resolved_public})
+
     async def status(_request: Request) -> JSONResponse:
-        if check_external_status:
+        has_gemini = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+        if resolved_public:
+            engines = {"gemini_api": has_gemini}
+        elif check_external_status:
             engines = {
+                "gemini_api": has_gemini,
                 "agy": bool(check_cli_status("agy").get("ready")),
                 "codex": bool(check_cli_status("codex").get("ready")),
                 "claude": bool(check_cli_status("claude").get("ready")),
                 "ollama": _check_ollama_ready(),
             }
         else:
-            engines = {"agy": False, "codex": False, "claude": False, "ollama": False}
+            engines = {"gemini_api": has_gemini, "agy": False, "codex": False, "claude": False, "ollama": False}
+
+        mode_options = [{"value": "mock-routed", "label": "빠른 데모 (즉시 응답 · 비용 0원)"}]
+        if has_gemini:
+            mode_options.append({"value": "gemini-routed", "label": "라이브 AI (Gemini API)"})
+        if not resolved_public:
+            mode_options.append({"value": "ollama-routed", "label": "내 맥북 오프라인 AI (개인정보 안전)"})
+            mode_options.append({"value": "agy-routed", "label": "클라우드 AI (AGY CLI)"})
+
+        default_profile = "gemini-routed" if (resolved_public and has_gemini) else "mock-routed"
         return JSONResponse(
             {
-                "profiles": AVAILABLE_PROFILES,
+                "public_demo_mode": resolved_public,
+                "default_profile": default_profile,
+                "mode_options": mode_options,
+                "profiles": _allowed_profiles(),
                 "engines": engines,
                 "ledger": store.list_ledger(),
             }
@@ -734,6 +798,8 @@ def create_web_app(
         return JSONResponse(store.list_ledger())
 
     async def chat(request: Request) -> JSONResponse:
+        if limited := _check_rate_limit(request):
+            return limited
         body = await request.json()
         thread_id = str(body.get("thread_id") or "").strip()
         profile = str(body.get("profile") or "mock-routed").strip()
@@ -769,6 +835,8 @@ def create_web_app(
         )
 
     async def resume(request: Request) -> JSONResponse:
+        if limited := _check_rate_limit(request):
+            return limited
         body = await request.json()
         thread_id = str(body.get("thread_id") or "").strip()
         profile = str(body.get("profile") or "mock-routed").strip()
@@ -796,6 +864,8 @@ def create_web_app(
         )
 
     async def upload_contract(request: Request) -> JSONResponse:
+        if limited := _check_rate_limit(request):
+            return limited
         form = await request.form()
         upload = form.get("file")
         if upload is None or not hasattr(upload, "read"):
@@ -810,6 +880,7 @@ def create_web_app(
     return Starlette(
         routes=[
             Route("/", index),
+            Route("/healthz", healthz),
             Route("/api/status", status),
             Route("/api/ledger", ledger),
             Route("/api/chat", chat, methods=["POST"]),
@@ -820,7 +891,8 @@ def create_web_app(
 
 
 def main() -> None:
-    host = os.environ.get("HOST", "127.0.0.1")
+    default_host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    host = os.environ.get("HOST", default_host)
     port = int(os.environ.get("PORT", "8000"))
     app = create_web_app()
     uvicorn.run(app, host=host, port=port)

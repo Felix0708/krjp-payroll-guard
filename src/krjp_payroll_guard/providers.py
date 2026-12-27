@@ -410,6 +410,141 @@ class OllamaProvider:
         return self.parse_response_body(data, model=self.model, latency_ms=latency_ms)
 
 
+class GeminiAPIProvider:
+    """Google Gemini REST API provider (free-tier compatible via GEMINI_API_KEY, zero extra SDK deps)."""
+
+    BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+    SYSTEM_INSTRUCTION = (
+        "You are a KR/JP labor & payroll compliance assistant. "
+        "When the user asks to look up statutes, calculate payroll, check compliance, or apply/reflect a payroll adjustment "
+        "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments "
+        "(for Korea weekly overtime pass weekly_overtime_hours and overtime_hours; for Japan monthly overtime pass overtime_hours). "
+        "Always call submit_payroll_adjustment for adjustment requests even if they appear illegal — the MCP guard enforces hard-blocks. "
+        "After receiving a tool response, do NOT call another tool; answer concisely in the user's language citing exact verdict/status "
+        "(ALLOW/REJECT/COMMITTED/BLOCKED/CANCELLED), amounts, error codes, and statute codes from the tool result."
+    )
+
+    def __init__(
+        self,
+        model: str = "gemini-2.5-flash",
+        api_key: str | None = None,
+        timeout: float = 45.0,
+    ) -> None:
+        self.model = model
+        self.api_key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+        self.timeout = timeout
+
+    @classmethod
+    def build_request_body(
+        cls,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        contents: list[dict[str, Any]] = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            if role == "assistant" and msg.get("tool_calls"):
+                parts = [
+                    {"functionCall": {"name": tc["name"], "args": tc.get("arguments") or {}}}
+                    for tc in msg["tool_calls"]
+                ]
+                contents.append({"role": "model", "parts": parts})
+            elif role == "tool":
+                try:
+                    resp_obj = json.loads(str(msg.get("content") or "{}"))
+                    if not isinstance(resp_obj, dict):
+                        resp_obj = {"result": resp_obj}
+                except ValueError:
+                    resp_obj = {"raw": str(msg.get("content") or "")}
+                contents.append(
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "functionResponse": {
+                                    "name": str(msg.get("name") or "tool"),
+                                    "response": resp_obj,
+                                }
+                            }
+                        ],
+                    }
+                )
+            else:
+                g_role = "model" if role == "assistant" else "user"
+                contents.append({"role": g_role, "parts": [{"text": str(msg.get("content") or "")}]})
+
+        body: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": cls.SYSTEM_INSTRUCTION}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0},
+        }
+        if tools and not (messages and messages[-1].get("role") == "tool"):
+            body["tools"] = [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": t["name"],
+                            "description": t.get("description", ""),
+                            "parameters": t.get("parameters", {"type": "object", "properties": {}}),
+                        }
+                        for t in tools
+                    ]
+                }
+            ]
+        return body
+
+    @staticmethod
+    def parse_response_body(body: dict[str, Any], model: str, latency_ms: float) -> LLMResponse:
+        candidates = body.get("candidates") or []
+        parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+        texts: list[str] = []
+        calls: list[ToolCall] = []
+
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            if "functionCall" in part and isinstance(part["functionCall"], dict):
+                fc = part["functionCall"]
+                name = str(fc.get("name") or "")
+                args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                if name:
+                    calls.append(ToolCall(name=name, arguments=args))
+            elif isinstance(part.get("text"), str):
+                texts.append(part["text"])
+
+        content = "\n".join(t.strip() for t in texts if t.strip()).strip()
+        usage = body.get("usageMetadata") or {}
+        return LLMResponse(
+            content=content,
+            tool_calls=calls,
+            provider="gemini-api",
+            model=model,
+            latency_ms=latency_ms,
+            input_tokens=int(usage.get("promptTokenCount") or _estimate_tokens(json.dumps(body))),
+            output_tokens=int(usage.get("candidatesTokenCount") or _estimate_tokens(content)),
+        )
+
+    def generate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+        if not self.api_key:
+            raise ProviderError("gemini-api", "missing_api_key", "GEMINI_API_KEY environment variable is not set.")
+        body = self.build_request_body(messages, tools)
+        url = f"{self.BASE_URL}/models/{self.model}:generateContent"
+        started = time.perf_counter()
+        try:
+            resp = httpx.post(
+                url,
+                headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+                json=body,
+                timeout=self.timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as exc:
+            raise ProviderError("gemini-api", "request_failed", str(exc)) from exc
+        latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        return self.parse_response_body(data, model=self.model, latency_ms=latency_ms)
+
+
 class MockLLMProvider:
     """Deterministic bilingual (KR/JP) mock provider for zero-cost CI and repeatable E2E tests."""
 

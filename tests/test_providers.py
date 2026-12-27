@@ -4,6 +4,7 @@ import json
 
 from krjp_payroll_guard.providers import (
     CLIProvider,
+    GeminiAPIProvider,
     MockLLMProvider,
     OllamaProvider,
     RoutedLLMProvider,
@@ -123,3 +124,38 @@ def test_model_router_fast_vs_strong() -> None:
     r_strong = router.generate([{"role": "user", "content": "EMP-KR-01 시급 15000원 급여 반영해 줘"}], [])
     assert r_fast.route == "fast" and r_fast.model == "mock-3b-fast"
     assert r_strong.route == "strong" and r_strong.model == "mock-7b-strong"
+
+
+def test_gemini_api_provider_request_and_response_parsing() -> None:
+    req = GeminiAPIProvider.build_request_body(
+        messages=[
+            {"role": "user", "content": "한국 최저임금 알려줘"},
+            {"role": "assistant", "content": "", "tool_calls": [{"name": "lookup_statute", "arguments": {"query": "최저임금"}}]},
+            {"role": "tool", "name": "lookup_statute", "content": '{"local_matches": []}'},
+        ],
+        tools=[{"name": "lookup_statute", "description": "search", "parameters": {"type": "object"}}],
+    )
+    assert "tools" not in req  # After tool response, omit tools to force final answer
+    assert req["contents"][1]["parts"][0]["functionCall"]["name"] == "lookup_statute"
+    assert req["contents"][2]["parts"][0]["functionResponse"]["name"] == "lookup_statute"
+
+    parsed = GeminiAPIProvider.parse_response_body(
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"functionCall": {"name": "calculate_payroll", "args": {"country": "JP", "hourly_wage": 2300}}}
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 140, "candidatesTokenCount": 24},
+        },
+        model="gemini-2.5-flash",
+        latency_ms=320.5,
+    )
+    assert parsed.provider == "gemini-api"
+    assert parsed.tool_calls[0].name == "calculate_payroll"
+    assert parsed.tool_calls[0].arguments == {"country": "JP", "hourly_wage": 2300}
+    assert parsed.input_tokens == 140 and parsed.output_tokens == 24

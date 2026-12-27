@@ -267,6 +267,15 @@ STATUTES: dict[str, StatuteRecord] = {
         summary="一定要件を満たす居住用住宅のローン年末残高の0.7%を所得税・住民税から直接税額控除できる。",
         effective_from="2022-01-01",
     ),
+    "JP_TAX_EARTHQUAKE_INS": StatuteRecord(
+        code="JP_TAX_EARTHQUAKE_INS",
+        country="JP",
+        law_name="所得税法",
+        article="第77条 (地震保険料控除)",
+        title="地震保険料 所得税最大5万円・住民税最大2.5万円所得控除",
+        summary="居住用家屋等の地震保険料は所得税で最大5万円(全額)、住民税で最大2.5万円(半額)が所得控除される。",
+        effective_from="2007-01-01",
+    ),
 }
 
 # Verified 2025/2026 statutory rate tables (employee burden shares + monthly remuneration caps)
@@ -685,8 +694,13 @@ class TaxOptimizationInput(BaseModel):
     monthly_rent: Decimal = Field(default=Decimal("0"), ge=0, description="KR monthly rent for housing tax credit")
     credit_card_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual credit card spending (15% over 25% threshold)")
     debit_cash_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual debit card / cash receipt spending (30% over 25% threshold)")
+    transit_market_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual public transit & traditional market spending (40%, extra cap)")
+    culture_sports_annual: Decimal = Field(default=Decimal("0"), ge=0, description="KR annual books/performances/gym/pool spending (30%, gross <= 70M, extra cap)")
     insurance_annual: Decimal | None = Field(
         default=None, ge=0, description="KR protection insurance or JP life insurance annual premium"
+    )
+    earthquake_insurance_annual: Decimal = Field(
+        default=Decimal("0"), ge=0, description="JP annual earthquake insurance premium (max 50k income / 25k resident deduction)"
     )
     housing_savings_annual: Decimal | None = Field(
         default=None, ge=0, description="KR housing subscription savings annual deposit (max 3,000,000 for gross <= 70M)"
@@ -958,24 +972,50 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                 )
             )
 
-            # 2-6. Credit vs Debit/Cash card deduction (official NTS order: credit fills 25% threshold first)
-            if req.credit_card_annual > 0 or req.debit_cash_annual > 0:
-                threshold_dec = Decimal(card_threshold)
-                credit_above = max(Decimal("0"), req.credit_card_annual - threshold_dec)
-                rem_threshold = max(Decimal("0"), threshold_dec - req.credit_card_annual)
-                debit_above = max(Decimal("0"), req.debit_cash_annual - rem_threshold)
-                raw_card_ded = credit_above * Decimal("0.15") + debit_above * Decimal("0.30")
-                card_cap = Decimal("3000000") if req.annual_gross <= Decimal("70000000") else Decimal("2500000")
-                card_ded = min(raw_card_ded, card_cap)
+            # 2-6. Credit vs Debit/Cash + Transit/Market(40%) & Culture/Sports(30%) card deduction
+            if (
+                req.credit_card_annual > 0
+                or req.debit_cash_annual > 0
+                or req.transit_market_annual > 0
+                or req.culture_sports_annual > 0
+            ):
+                # Official NTS ordering: lowest deduction rate fills the 25% threshold first
+                rem = Decimal(card_threshold)
+                culture_eligible = req.culture_sports_annual if req.annual_gross <= Decimal("70000000") else Decimal("0")
+                buckets = [
+                    ("credit", req.credit_card_annual, Decimal("0.15"), "basic"),
+                    ("debit", req.debit_cash_annual, Decimal("0.30"), "basic"),
+                    ("culture", culture_eligible, Decimal("0.30"), "extra"),
+                    ("transit", req.transit_market_annual, Decimal("0.40"), "extra"),
+                ]
+                basic_raw = Decimal("0")
+                extra_raw = Decimal("0")
+                for _, amt, rate, tier in buckets:
+                    used_for_threshold = min(amt, rem)
+                    rem -= used_for_threshold
+                    ded_part = (amt - used_for_threshold) * rate
+                    if tier == "basic":
+                        basic_raw += ded_part
+                    else:
+                        extra_raw += ded_part
+
+                basic_cap = Decimal("3000000") if req.annual_gross <= Decimal("70000000") else Decimal("2500000")
+                extra_cap = Decimal("3000000") if req.annual_gross <= Decimal("70000000") else Decimal("2000000")
+                card_ded = min(basic_raw, basic_cap) + min(extra_raw, extra_cap)
                 card_saving = _round_currency(card_ded * marginal_tax, "KR")
+                parts = [f"신카 {int(req.credit_card_annual):,}원", f"체카·현금 {int(req.debit_cash_annual):,}원"]
+                if req.transit_market_annual > 0:
+                    parts.append(f"대중교통·전통시장(40%) {int(req.transit_market_annual):,}원")
+                if culture_eligible > 0:
+                    parts.append(f"도서·공연·체육(30%) {int(culture_eligible):,}원")
                 recommended_items.append(
                     TaxOptimizationItem(
                         code="KR_CARD_DEDUCTION",
-                        title="신용카드(15%) · 체크카드/현금영수증(30%) 소득공제",
+                        title="신용카드(15%) · 체크/현금(30%) · 대중교통/전통시장(40%) 소득공제",
                         estimated_annual_saving=card_saving,
                         cap_or_basis=(
                             f"25% 기준({card_threshold:,}원) 초과분 공제 {int(card_ded):,}원 "
-                            f"(신카 {int(req.credit_card_annual):,}원 / 체카·현금 {int(req.debit_cash_annual):,}원, 기본한도 {int(card_cap):,}원)"
+                            f"({', '.join(parts)} / 기본한도 {int(basic_cap):,}원 + 추가한도 {int(extra_cap):,}원)"
                         ),
                         statute="조세특례제한법 제126조의2",
                     )
@@ -1230,6 +1270,22 @@ def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResul
                         estimated_annual_saving=loan_credit,
                         cap_or_basis=f"残高 {int(loan_base):,}円 × 0.7% (最大13年間)",
                         statute="租税特別措置法 第41条",
+                    )
+                )
+
+            # 2-8. Earthquake Insurance Deduction (地震保険料控除: max 50k income / 25k resident)
+            if req.earthquake_insurance_annual > 0:
+                citations.append("JP_TAX_EARTHQUAKE_INS")
+                eq_inc = min(req.earthquake_insurance_annual, Decimal("50000"))
+                eq_res = min(req.earthquake_insurance_annual * Decimal("0.5"), Decimal("25000"))
+                eq_saving = _round_currency(eq_inc * inc_eff + eq_res * Decimal("0.10"), "JP")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="JP_EARTHQUAKE_INSURANCE",
+                        title="地震保険料控除",
+                        estimated_annual_saving=eq_saving,
+                        cap_or_basis=f"年払 {int(req.earthquake_insurance_annual):,}円 → 所得税控除 {int(eq_inc):,}円・住民税控除 {int(eq_res):,}円 (上限5万/2.5万円)",
+                        statute="所得税法 第77条",
                     )
                 )
 

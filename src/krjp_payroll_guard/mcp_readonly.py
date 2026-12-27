@@ -132,7 +132,10 @@ def build_readonly_server() -> MCPServer:
         monthly_rent: float = 0.0,
         credit_card_annual: float = 0.0,
         debit_cash_annual: float = 0.0,
+        transit_market_annual: float = 0.0,
+        culture_sports_annual: float = 0.0,
         insurance_annual: float | None = None,
+        earthquake_insurance_annual: float = 0.0,
         housing_savings_annual: float | None = None,
         hometown_donation_annual: float | None = None,
         medical_expense_annual: float = 0.0,
@@ -146,7 +149,7 @@ def build_readonly_server() -> MCPServer:
         overseas_remittance_per_person: float = 0.0,
         claim_non_dependent_family: bool = False,
     ) -> dict[str, Any]:
-        """Simulate comprehensive legal KR/JP tax savings (IRP/rent/card/insurance/housing/hometown/medical/ISA or Furusato/iDeCo/life-ins/New-NISA/medical/overseas-dep/mortgage) and block illegal evasion."""
+        """Simulate comprehensive legal KR/JP tax savings (IRP/rent/card/transit-market/culture/insurance/housing/hometown/medical/ISA or Furusato/iDeCo/life+earthquake-ins/New-NISA/medical/overseas-dep/mortgage) and block illegal evasion."""
         req = TaxOptimizationInput(
             country=country,
             year=year,
@@ -157,7 +160,10 @@ def build_readonly_server() -> MCPServer:
             monthly_rent=Decimal(str(monthly_rent)),
             credit_card_annual=Decimal(str(credit_card_annual)),
             debit_cash_annual=Decimal(str(debit_cash_annual)),
+            transit_market_annual=Decimal(str(transit_market_annual)),
+            culture_sports_annual=Decimal(str(culture_sports_annual)),
             insurance_annual=Decimal(str(insurance_annual)) if insurance_annual is not None else None,
+            earthquake_insurance_annual=Decimal(str(earthquake_insurance_annual)),
             housing_savings_annual=Decimal(str(housing_savings_annual)) if housing_savings_annual is not None else None,
             hometown_donation_annual=Decimal(str(hometown_donation_annual)) if hometown_donation_annual is not None else None,
             medical_expense_annual=Decimal(str(medical_expense_annual)),

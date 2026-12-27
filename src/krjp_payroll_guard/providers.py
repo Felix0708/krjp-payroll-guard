@@ -836,8 +836,9 @@ class MockLLMProvider:
         audit_keywords = ("감사 로그", "감사 기록", "監査ログ", "監査記録", "record audit")
         tax_keywords = (
             "절세", "연금저축", "IRP", "월세", "비과세", "부양가족", "식대",
-            "신용카드", "체크카드", "현금영수증", "보험료", "보장성", "주택청약", "고향사랑", "의료비", "교육비", "ISA",
-            "節税", "ふるさと納税", "iDeCo", "非課税", "通勤手当", "扶養控除", "NISA", "生命保険", "医療費",
+            "신용카드", "체크카드", "현금영수증", "대중교통", "전통시장", "도서", "공연", "헬스장", "수영장",
+            "보험료", "보장성", "주택청약", "고향사랑", "의료비", "교육비", "ISA",
+            "節税", "ふるさと納税", "iDeCo", "非課税", "通勤手当", "扶養控除", "NISA", "生命保険", "地震保険", "지진보험", "医療費",
             "セルフメディケーション", "国外居住", "海外扶養", "해외 부양", "국외 부양", "住宅ローン", "tax optimization",
         )
 
@@ -868,7 +869,10 @@ class MockLLMProvider:
             monthly_rent = _extract_kr_jp_amount(r"월세")
             credit_card = _extract_kr_jp_amount(r"신용카드|신카")
             debit_cash = _extract_kr_jp_amount(r"체크카드|체카|현금영수증")
+            transit_market = _extract_kr_jp_amount(r"대중교통|전통시장")
+            culture_sports = _extract_kr_jp_amount(r"도서|공연|문화비|헬스장|수영장|체육시설")
             insurance = _extract_kr_jp_amount(r"보험료|보장성\s*보험|生命保険")
+            earthquake_ins = _extract_kr_jp_amount(r"地震保険|지진보험")
             housing_savings = _extract_kr_jp_amount(r"주택청약|청약저축")
             hometown = _extract_kr_jp_amount(r"고향사랑")
             medical = _extract_kr_jp_amount(r"의료비|医療費")
@@ -895,6 +899,9 @@ class MockLLMProvider:
                 "monthly_rent": float(monthly_rent),
                 "credit_card_annual": float(credit_card),
                 "debit_cash_annual": float(debit_cash),
+                "transit_market_annual": float(transit_market),
+                "culture_sports_annual": float(culture_sports),
+                "earthquake_insurance_annual": float(earthquake_ins),
                 "medical_expense_annual": float(medical),
                 "education_expense_annual": float(education),
                 "otc_medicine_annual": float(otc_med),

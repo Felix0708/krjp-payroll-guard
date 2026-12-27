@@ -32,17 +32,17 @@
 
 ### 핵심 모듈
 
-- **`src/krjp_payroll_guard/rules.py`** — 2025/2026 한·일 공식 근로·급여 기준 (`Decimal` 고정소수점 연산, 부동소수점 오차 제거)
-  - **한국(KR)**: 최저임금(2025년 10,030원 / 2026년 10,320원), 근로기준법 제50·53조(주 연장 12h / 주 52h 상한), 제56조(연장·야간 +50%, 휴일 8h 이내 +50% / 8h 초과 +100%), 2025·2026 4대보험 근로자 요율.
-  - **일본(JP)**: 도쿄 최저임금(2025년 1,226엔 / 2026년 1,280엔), 労働基準法 第32·36条(원칙 월 45h, 特別条項이 있어도 단월 100h 미만 필수), 第37条(60h 이하 +25%, 60h 초과 +50%, 심야 +25%, 법정휴일 +35%), 2025·2026 協会けんぽ(도쿄)·厚生年金·雇用保険·介護保険·子ども・子育て支援金, 일본 디지털청 **e-Gov Law API v2**(`https://laws.e-gov.go.jp/api/2/laws`, 키 불필요) 실시간 연동.
+- **`src/krjp_payroll_guard/rules.py`** — 2025/2026 한·일 공식 근로·급여 기준 및 합법 절세/편법 차단 산식 (`Decimal` 고정소수점 연산, 부동소수점 오차 제거)
+  - **한국(KR)**: 최저임금(2025년 10,030원 / 2026년 10,320원), 근로기준법 제50·53조(주 연장 12h / 주 52h 상한), 제56조(연장·야간 +50%, 휴일 8h 이내 +50% / 8h 초과 +100%), 2025·2026 4대보험 요율, 합법 절세 시뮬레이션(비과세 식대 월 20만원 · 연금저축/IRP 연 900만원 · 월세 세액공제 · 카드 25% 기준선) 및 편법(식대 초과 쪼개기 · 허위 부양가족) 차단.
+  - **일본(JP)**: 도쿄 최저임금(2025년 1,226엔 / 2026년 1,280엔), 労働基準法 第32·36条(원칙 월 45h, 特別条項이 있어도 단월 100h 미만 필수), 第37条(60h 이하 +25%, 60h 초과 +50%, 심야 +25%, 법정휴일 +35%), 2025·2026 協会けんぽ(도쿄)·厚生年金·雇用保険·介護保険·子ども・子育て支援金, ふるさと納税 상한·iDeCo 절세 및 통근수당(월 15만엔) 초과·허위 공제 차단, 일본 디지털청 **e-Gov Law API v2** 실시간 연동.
 - **`src/krjp_payroll_guard/security.py`** — `(scope, actor, payload_hash, nonce, exp)`에 바인딩된 단기 HMAC-SHA256 승인 토큰과 SQLite WAL 기반 `idempotency_key` 재실행/충돌(409)·일회용 `nonce`·감사 원장 스토어.
 - **`src/krjp_payroll_guard/mcp_readonly.py` / `mcp_write.py` / `mcp_client.py`** — 읽기 전용과 승인 강제 쓰기를 물리 분리한 MCP 2.x stdio 서버 및 비동기 클라이언트.
 - **`src/krjp_payroll_guard/providers.py`** — 단일 `LLMProvider` 인터페이스(`MockLLMProvider`, `CLIProvider[agy|codex|claude]`, `OllamaProvider`, `RoutedLLMProvider`).
 - **`src/krjp_payroll_guard/graph.py`** — `preflight_guard` 사전 차단, `hitl_approval` (`interrupt()` / `Command(resume=...)`), 런타임 전용 HMAC 토큰 발급(LLM은 비밀키 비보유)을 포함한 멀티턴 LangGraph 에이전트.
 - **`src/krjp_payroll_guard/contract_parser.py`** — 한·일 근로계약서/오퍼레터 PDF 메모리 전용 파서(`pypdf`, 디스크 미저장) + PII 자동 마스킹(한·일 성명, `甲/乙` 계약 당사자명, 주민번호, 전화, 이메일) + 즉시 법령 검증.
-- **`src/krjp_payroll_guard/eval_harness.py`** — 한·일 12개 시나리오 자동 평가 및 정량 벤치마크 러너.
-- **`src/krjp_payroll_guard/web_app.py`** — 별도 빌드 없는 Starlette + 단일 HTML 콘솔(Provider 전환, PDF 계약서 분석, 원클릭 프리셋, HITL 승인/거부 카드, 실시간 텔레메트리 및 SQLite 원장).
-- **`.github/workflows/ci.yml`** — push/PR마다 전체 `pytest`(25개 테스트)와 결정적 12케이스 Eval Harness 자동 실행.
+- **`src/krjp_payroll_guard/eval_harness.py`** — 한·일 16개 시나리오(법령·산식·위법 차단·HITL·합법 절세·편법 차단) 자동 평가 및 정량 벤치마크 러너.
+- **`src/krjp_payroll_guard/web_app.py`** — 별도 빌드 없는 Starlette + 단일 HTML 콘솔(한국어/日本語 1클릭 전환, 일반/개발자 2모드, PDF 계약서 분석·절세 진단, HITL 승인/거부 카드, 실시간 텔레메트리 및 SQLite 원장).
+- **`.github/workflows/ci.yml`** — push/PR마다 전체 `pytest`(28개 테스트)와 결정적 16케이스 Eval Harness 자동 실행.
 
 ### 실측 벤치마크 결과
 
@@ -138,9 +138,9 @@ docker build -t krjp-payroll-guard . && docker run -p 8000:8000 -e PUBLIC_DEMO_M
 - **`src/krjp_payroll_guard/providers.py`** — 統一 `LLMProvider` プロトコル（`MockLLMProvider`、`CLIProvider[agy|codex|claude]`、`OllamaProvider`、`RoutedLLMProvider`）。
 - **`src/krjp_payroll_guard/graph.py`** — `preflight_guard`、`hitl_approval`（`interrupt()` / `Command(resume=...)`）、ランタイム側のみのトークン発行（LLM は秘密鍵を保持しない）を備えたマルチターン LangGraph エージェント。
 - **`src/krjp_payroll_guard/contract_parser.py`** — 日韓雇用契約書・オファーレター PDF のインメモリ解析（`pypdf`、ディスク保存ゼロ）＋ PII 自動マスキング（日韓氏名、甲・乙契約当事者名、住民番号、電話、メール）＋即時法令チェック。
-- **`src/krjp_payroll_guard/eval_harness.py`** — 日韓 12 ケースの評価スイートおよび定量ベンチマーク実行ツール。
-- **`src/krjp_payroll_guard/web_app.py`** — ビルド不要の Starlette＋単一 HTML デモコンソール（Provider 切替、PDF 契約書解析、日韓プリセット、インライン HITL 承認・却下カード、リアルタイムテレメトリ・SQLite 台帳表示）。
-- **`.github/workflows/ci.yml`** — Push / PR ごとに全 `pytest`（25件）および決定的 12 ケース Eval Harness を自動実行。
+- **`src/krjp_payroll_guard/eval_harness.py`** — 日韓 16 ケース（法令・計算・違法遮断・HITL・合法節税・違法節税ブロック）の評価スイートおよび定量ベンチマーク実行ツール。
+- **`src/krjp_payroll_guard/web_app.py`** — ビルド不要の Starlette＋単一 HTML コンソール（日本語／韓国語 1クリック切替、一般／開発者 2モード、PDF 契約書・節税解析、インライン HITL 承認・却下カード、リアルタイムテレメトリ・SQLite 台帳）。
+- **`.github/workflows/ci.yml`** — Push / PR ごとに全 `pytest`（28件）および決定的 16 ケース Eval Harness を自動実行。
 
 ### 実測ベンチマーク結果
 

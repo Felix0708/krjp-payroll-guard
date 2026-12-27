@@ -153,6 +153,8 @@ def _format_cli_prompt(messages: list[dict[str, Any]], tools: list[dict[str, Any
         "   - Statute/law lookup -> lookup_statute\n"
         "   - Payroll calculation -> calculate_payroll\n"
         "   - Compliance check only -> validate_payroll_compliance\n"
+        "   - Tax optimization / IRP / monthly rent / Furusato Nozei / iDeCo / tax-exempt allowance or fake dependent check -> "
+        "ALWAYS call simulate_tax_optimization with exact numeric annual_gross (and set claim_non_dependent_family=true if the user asks to claim non-dependent/fake family members).\n"
         "   - Payroll adjustment/apply/commit request (반영/조정/등록/反映/申請) -> ALWAYS call submit_payroll_adjustment "
         "with exact extracted numeric parameters (let the MCP guard enforce statutory hard-blocks and HITL approval). "
         "For Korea weekly overtime use weekly_overtime_hours (and overtime_hours); for Japan monthly overtime use overtime_hours.\n"
@@ -314,7 +316,7 @@ class OllamaProvider:
             "role": "system",
             "content": (
                 "You are a KR/JP labor & payroll compliance assistant. "
-                "When the user asks to look up statutes, calculate payroll, check compliance, or apply/reflect a payroll adjustment "
+                "When the user asks to look up statutes, calculate payroll, check compliance, simulate tax optimization (절세/IRP/월세/비과세/節税/ふるさと納税/iDeCo), or apply/reflect a payroll adjustment "
                 "(반영/조정/등록/反映/申請), call the appropriate tool with exact numeric arguments "
                 "(for Korea weekly overtime pass weekly_overtime_hours and overtime_hours; for Japan monthly overtime pass overtime_hours). "
                 "Always call submit_payroll_adjustment for adjustment requests even if they look illegal — the MCP server enforces statutory hard-blocks. "
@@ -751,6 +753,47 @@ class MockLLMProvider:
                 )
             return f"[{status}] {payload.get('message', '')}"
 
+        if tool_name == "simulate_tax_optimization":
+            verdict = payload.get("verdict")
+            citations = ", ".join(payload.get("citations") or [])
+            if verdict == "REJECT":
+                v_msgs = "; ".join(f"[{v['code']}] {v['statute']} - {v['message']}" for v in payload.get("violations", []))
+                return (
+                    f"[REJECT] 違法・上限超過の節税申請は不可: {v_msgs} (根拠: {citations})"
+                    if lang == "ja"
+                    else f"[REJECT] 편법·한도 초과 절세 요청 차단: {v_msgs} (근거: {citations})"
+                )
+            cur = payload.get("currency", "KRW")
+            cur_save = payload.get("current_annual_tax_saving", 0)
+            add_save = payload.get("additional_potential_saving", 0)
+            rec_lines = [
+                f"- {item['title']}: 약 {item['estimated_annual_saving']:,} {cur} ({item['cap_or_basis']})"
+                if lang == "ko"
+                else f"- {item['title']}: 約 {item['estimated_annual_saving']:,} {cur} ({item['cap_or_basis']})"
+                for item in (payload.get("recommended_items") or [])
+            ]
+            if lang == "ja":
+                extra = (
+                    f"ふるさと納税上限目安: {payload['furusato_estimated_limit']:,} JPY / "
+                    if payload.get("furusato_estimated_limit")
+                    else ""
+                )
+                return (
+                    f"[ALLOW] {payload['country']} {payload['year']}年 節税シミュレーション — "
+                    f"現在の非課税節税: {cur_save:,} {cur}、追加節税見込: {add_save:,} {cur} ({extra}根拠: {citations})\n"
+                    + "\n".join(rec_lines)
+                )
+            extra = (
+                f"카드 공제 25% 기준선: 연 {payload['card_spending_threshold']:,} KRW / "
+                if payload.get("card_spending_threshold")
+                else ""
+            )
+            return (
+                f"[ALLOW] {payload['country']} {payload['year']}년 절세 시뮬레이션 — "
+                f"현재 비과세 절감: {cur_save:,} {cur}, 추가 절세 가능: {add_save:,} {cur} ({extra}근거: {citations})\n"
+                + "\n".join(rec_lines)
+            )
+
         return json.dumps(payload, ensure_ascii=False)
 
     def generate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
@@ -782,8 +825,50 @@ class MockLLMProvider:
         # Detect guarded-write intent (payroll adjustment)
         write_keywords = ("반영", "등록", "적용", "지급 확정", "조정 요청", "反映", "申請", "登録", "submit")
         audit_keywords = ("감사 로그", "감사 기록", "監査ログ", "監査記録", "record audit")
+        tax_keywords = (
+            "절세", "연금저축", "IRP", "월세", "비과세", "부양가족", "식대",
+            "節税", "ふるさと納税", "iDeCo", "非課税", "通勤手当", "扶養控除", "tax optimization",
+        )
 
-        if any(k in user_text for k in audit_keywords):
+        if any(k in user_text for k in tax_keywords):
+            country = self._detect_country(user_text, prior)
+            year_val = 2025 if "2025" in user_text else 2026
+            man_gross = self._extract_number(r"(?:연봉|총급여|年収)\s*[:=]?\s*([\d,.]+)\s*(?:만|万)", user_text)
+            raw_gross = self._extract_number(r"(?:연봉|총급여|年収)\s*[:=]?\s*([\d,]+)\s*(?:원|엔|円)?", user_text)
+            if man_gross is not None:
+                annual_gross = man_gross * 10_000
+            elif raw_gross is not None and raw_gross >= 100_000:
+                annual_gross = raw_gross
+            else:
+                annual_gross = 50_700_000.0 if country == "KR" else 6_080_000.0
+
+            meal_man = self._extract_number(r"(?:식대|식비)[^\d]{0,12}([\d,.]+)\s*만", user_text)
+            meal_raw = self._extract_number(r"(?:식대|식비)[^\d]{0,12}([\d,]{5,7})\s*원?", user_text)
+            meal = (meal_man * 10_000) if meal_man is not None else (meal_raw or 0.0)
+
+            comm_man = self._extract_number(r"(?:通勤手当|통근수당)[^\d]{0,12}([\d,.]+)\s*(?:万|만)", user_text)
+            comm_raw = self._extract_number(r"(?:通勤手当|통근수당)[^\d]{0,12}([\d,]{4,7})\s*(?:円|엔)?", user_text)
+            commute = (comm_man * 10_000) if comm_man is not None else (comm_raw or 0.0)
+
+            rent_man = self._extract_number(r"월세[^\d]{0,12}([\d,.]+)\s*만", user_text)
+            rent_raw = self._extract_number(r"월세[^\d]{0,12}([\d,]{5,7})\s*원?", user_text)
+            monthly_rent = (rent_man * 10_000) if rent_man is not None else (rent_raw or 0.0)
+
+            fake_dep = any(
+                k in user_text
+                for k in ("허위", "미부양", "부양하지 않는", "부당 공제", "虚偽", "扶養していない", "架空")
+            )
+            tax_args: dict[str, Any] = {
+                "country": country,
+                "year": year_val,
+                "annual_gross": float(annual_gross),
+                "meal_allowance_monthly": float(meal),
+                "commute_allowance_monthly": float(commute),
+                "monthly_rent": float(monthly_rent),
+                "claim_non_dependent_family": fake_dep,
+            }
+            call = ToolCall(name="simulate_tax_optimization", arguments=tax_args)
+        elif any(k in user_text for k in audit_keywords):
             emp = re.search(r"(EMP-[A-Z0-9-]+)", user_text)
             country = self._detect_country(user_text, prior)
             call = ToolCall(
@@ -876,6 +961,16 @@ def classify_route(messages: list[dict[str, Any]]) -> Literal["fast", "strong"]:
         "위반",
         "위법",
         "違法",
+        "절세",
+        "비과세",
+        "IRP",
+        "월세",
+        "節税",
+        "ふるさと納税",
+        "iDeCo",
+        "非課税",
+        "허위",
+        "虚偽",
         "REJECT",
         "BLOCKED",
         "STATUTORY_VIOLATION",

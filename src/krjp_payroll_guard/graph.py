@@ -25,7 +25,9 @@ from krjp_payroll_guard.mcp_write import (
 from krjp_payroll_guard.providers import LLMProvider
 from krjp_payroll_guard.security import ApprovalTokenManager
 
-READONLY_TOOLS = frozenset({"lookup_statute", "calculate_payroll", "validate_payroll_compliance"})
+READONLY_TOOLS = frozenset(
+    {"lookup_statute", "calculate_payroll", "validate_payroll_compliance", "simulate_tax_optimization"}
+)
 WRITE_TOOLS = frozenset({"submit_payroll_adjustment", "record_compliance_audit"})
 
 # Schemas exposed to LLM (deliberately omit approval_token & idempotency_key — runtime-owned only)
@@ -80,6 +82,30 @@ AGENT_TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "has_special_article36": {"type": "boolean"},
             },
             "required": ["country", "hourly_wage"],
+        },
+    },
+    {
+        "name": "simulate_tax_optimization",
+        "description": (
+            "Deterministically diagnose current tax-exempt savings, simulate legal KR/JP tax optimizations "
+            "(KR: IRP/pension, monthly rent credit, card threshold; JP: Furusato Nozei limit, iDeCo), "
+            "and REJECT illegal tax-evasion requests (meal > 200k KRW/mo, commute > 150k JPY/mo, fake dependents)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "country": {"type": "string", "enum": ["KR", "JP"]},
+                "year": {"type": "integer", "enum": [2025, 2026]},
+                "annual_gross": {"type": "number"},
+                "meal_allowance_monthly": {"type": "number"},
+                "commute_allowance_monthly": {"type": "number"},
+                "irp_annual_contribution": {"type": "number"},
+                "monthly_rent": {"type": "number"},
+                "ideco_monthly_contribution": {"type": "number"},
+                "dependents_count": {"type": "integer"},
+                "claim_non_dependent_family": {"type": "boolean"},
+            },
+            "required": ["country", "annual_gross"],
         },
     },
     {

@@ -21,8 +21,21 @@ async def test_readonly_mcp_isolation_and_tools() -> None:
     async with connect_readonly_mcp() as session:
         tools_res = await session.list_tools()
         names = {t.name for t in tools_res.tools}
-        assert names == {"lookup_statute", "calculate_payroll", "validate_payroll_compliance"}
+        assert names == {
+            "lookup_statute",
+            "calculate_payroll",
+            "validate_payroll_compliance",
+            "simulate_tax_optimization",
+        }
         assert all(t.annotations and t.annotations.read_only_hint is True for t in tools_res.tools)
+
+        tax_res = await call_json_tool(
+            session,
+            "simulate_tax_optimization",
+            {"country": "KR", "year": 2026, "annual_gross": 50700000, "meal_allowance_monthly": 500000},
+        )
+        assert tax_res["verdict"] == "REJECT"
+        assert tax_res["violations"][0]["code"] == "TAX_EXEMPT_CAP_EXCEEDED"
 
         statute = await call_json_tool(session, "lookup_statute", {"query": "労働基準法", "country": "JP"})
         assert len(statute["local_matches"]) >= 3

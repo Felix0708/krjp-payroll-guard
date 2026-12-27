@@ -12,9 +12,11 @@ from krjp_payroll_guard.rules import (
     Country,
     PayrollInput,
     RuleYear,
+    TaxOptimizationInput,
     calculate_and_validate_payroll,
     fetch_jp_egov_laws,
     search_local_statutes,
+    simulate_tax_optimization as run_tax_simulation,
 )
 
 READONLY_HINTS = ToolAnnotations(
@@ -118,6 +120,36 @@ def build_readonly_server() -> MCPServer:
             "violations": [v.model_dump() for v in result.violations],
             "citations": result.citations,
         }
+
+    @server.tool(annotations=READONLY_HINTS)
+    def simulate_tax_optimization(
+        country: Country,
+        annual_gross: float,
+        year: RuleYear = 2026,
+        meal_allowance_monthly: float = 0.0,
+        commute_allowance_monthly: float = 0.0,
+        irp_annual_contribution: float | None = None,
+        monthly_rent: float = 0.0,
+        ideco_monthly_contribution: float | None = None,
+        dependents_count: int = 0,
+        claim_non_dependent_family: bool = False,
+    ) -> dict[str, Any]:
+        """Simulate legal KR/JP tax savings (IRP/rent/meal or Furusato/iDeCo/commute) and block illegal tax evasion."""
+        req = TaxOptimizationInput(
+            country=country,
+            year=year,
+            annual_gross=Decimal(str(annual_gross)),
+            meal_allowance_monthly=Decimal(str(meal_allowance_monthly)),
+            commute_allowance_monthly=Decimal(str(commute_allowance_monthly)),
+            irp_annual_contribution=Decimal(str(irp_annual_contribution)) if irp_annual_contribution is not None else None,
+            monthly_rent=Decimal(str(monthly_rent)),
+            ideco_monthly_contribution=(
+                Decimal(str(ideco_monthly_contribution)) if ideco_monthly_contribution is not None else None
+            ),
+            dependents_count=dependents_count,
+            claim_non_dependent_family=claim_non_dependent_family,
+        )
+        return run_tax_simulation(req).model_dump()
 
     return server
 

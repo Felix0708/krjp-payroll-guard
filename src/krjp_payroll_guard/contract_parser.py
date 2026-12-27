@@ -10,7 +10,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
-from krjp_payroll_guard.rules import Country, PayrollInput, RuleYear, calculate_and_validate_payroll
+from krjp_payroll_guard.rules import (
+    Country,
+    PayrollInput,
+    RuleYear,
+    TaxOptimizationInput,
+    calculate_and_validate_payroll,
+    simulate_tax_optimization,
+)
 
 MAX_PDF_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_PDF_PAGES = 20
@@ -43,6 +50,10 @@ class ParsedContractSummary(BaseModel):
     redacted_preview: str = ""
     suggested_prompt: str = ""
     suggested_prompt_ja: str = ""
+    current_annual_tax_saving: int = 0
+    potential_additional_tax_saving: int = 0
+    tax_prompt: str = ""
+    tax_prompt_ja: str = ""
     stored_on_disk: bool = False
 
 
@@ -270,6 +281,28 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
         suggested = f"일본 {year}년 도쿄 시급 {hourly_wage}엔, 기본 {std_hours}시간, 월 연장 20시간 급여 계산해 줘"
         suggested_ja = f"日本 {year}年 東京 時給 {hourly_wage}円、通常 {std_hours}時間、月残業 20時間の給与を計算して"
 
+    annual_est = Decimal(monthly_gross_fixed * 12)
+    tax_sim = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country=country,
+            year=year,
+            annual_gross=annual_est,
+            meal_allowance_monthly=Decimal(non_taxable_meal) if country == "KR" else Decimal("0"),
+            commute_allowance_monthly=Decimal(other_fixed) if country == "JP" else Decimal("0"),
+        )
+    )
+    if country == "KR":
+        tax_prompt = (
+            f"한국 {year}년 연봉 {int(annual_est):,}원, 식대 {non_taxable_meal:,}원 기준 "
+            "연금저축·IRP 절세 시뮬레이션해 줘"
+        )
+        tax_prompt_ja = (
+            f"韓国 {year}年 年収 {int(annual_est):,}ウォン、食費 {non_taxable_meal:,}ウォン基準で節税シミュレーションをして"
+        )
+    else:
+        tax_prompt = f"일본 {year}년 연봉 {int(annual_est):,}엔 기준 ふるさと納税 상한과 iDeCo 절세 계산해 줘"
+        tax_prompt_ja = f"日本 {year}年 年収 {int(annual_est):,}円のふるさと納税上限とiDeCo節税額を計算して"
+
     preview_lines = [ln.strip() for ln in redacted.splitlines() if ln.strip()][:6]
     return ParsedContractSummary(
         country=country,
@@ -291,6 +324,10 @@ def parse_contract_text(raw_text: str) -> ParsedContractSummary:
         redacted_preview="\n".join(preview_lines)[:320],
         suggested_prompt=suggested,
         suggested_prompt_ja=suggested_ja,
+        current_annual_tax_saving=tax_sim.current_annual_tax_saving,
+        potential_additional_tax_saving=tax_sim.additional_potential_saving,
+        tax_prompt=tax_prompt,
+        tax_prompt_ja=tax_prompt_ja,
         stored_on_disk=False,
     )
 

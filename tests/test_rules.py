@@ -4,9 +4,11 @@ from decimal import Decimal
 
 from krjp_payroll_guard.rules import (
     PayrollInput,
+    TaxOptimizationInput,
     calculate_and_validate_payroll,
     parse_egov_law_response,
     search_local_statutes,
+    simulate_tax_optimization,
 )
 
 
@@ -151,3 +153,60 @@ def test_local_statutes_and_egov_parser() -> None:
     assert len(parsed) == 1
     assert parsed[0]["law_id"] == "322AC0000000049"
     assert parsed[0]["source"] == "jp_egov_law_api_v2"
+
+
+def test_kr_and_jp_tax_optimization_and_abuse_guardrails() -> None:
+    # KR 50.7M gross: meal 200k exempt + IRP 9M@16.5% (1,485,000) + rent 600k/mo@17% (1,224,000)
+    kr_ok = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="KR",
+            year=2026,
+            annual_gross=Decimal("50700000"),
+            meal_allowance_monthly=Decimal("200000"),
+            monthly_rent=Decimal("600000"),
+        )
+    )
+    assert kr_ok.verdict == "ALLOW"
+    assert kr_ok.current_annual_tax_saving > 0
+    assert kr_ok.card_spending_threshold == 12_675_000
+    assert any(i.code == "KR_IRP_CREDIT" and i.estimated_annual_saving == 1_485_000 for i in kr_ok.recommended_items)
+    assert any(i.code == "KR_RENT_CREDIT" and i.estimated_annual_saving == 1_224_000 for i in kr_ok.recommended_items)
+
+    # KR abuse: meal > 200k/month + fake dependent -> REJECT with both violation codes
+    kr_bad = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="KR",
+            year=2026,
+            annual_gross=Decimal("50700000"),
+            meal_allowance_monthly=Decimal("500000"),
+            claim_non_dependent_family=True,
+        )
+    )
+    assert kr_bad.verdict == "REJECT"
+    assert {v.code for v in kr_bad.violations} == {"TAX_EXEMPT_CAP_EXCEEDED", "INVALID_DEPENDENT_CLAIM"}
+
+    # JP 6.08M gross: Furusato Nozei limit (~79,000 JPY) + iDeCo 20k/mo
+    jp_ok = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="JP",
+            year=2026,
+            annual_gross=Decimal("6080000"),
+            commute_allowance_monthly=Decimal("15000"),
+        )
+    )
+    assert jp_ok.verdict == "ALLOW"
+    assert jp_ok.furusato_estimated_limit is not None and 70_000 <= jp_ok.furusato_estimated_limit <= 90_000
+    assert jp_ok.current_annual_tax_saving > 0
+    assert any(i.code == "JP_IDECO" for i in jp_ok.recommended_items)
+
+    # JP abuse: commute > 150k/month -> REJECT
+    jp_bad = simulate_tax_optimization(
+        TaxOptimizationInput(
+            country="JP",
+            year=2026,
+            annual_gross=Decimal("6080000"),
+            commute_allowance_monthly=Decimal("200000"),
+        )
+    )
+    assert jp_bad.verdict == "REJECT"
+    assert jp_bad.violations[0].code == "TAX_EXEMPT_CAP_EXCEEDED"

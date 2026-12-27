@@ -104,6 +104,70 @@ STATUTES: dict[str, StatuteRecord] = {
         effective_from="2026-10-01",
         official_law_id="334AC0000000137",
     ),
+    "KR_TAX_MEAL": StatuteRecord(
+        code="KR_TAX_MEAL",
+        country="KR",
+        law_name="소득세법",
+        article="제12조 제3호 거목 (비과세 식대)",
+        title="비과세 식대 월 20만원 한도",
+        summary="사내 식사를 제공받지 않는 근로자가 받는 식사대 중 월 20만원 이하 금액만 비과세 대상이다.",
+        effective_from="2023-01-01",
+    ),
+    "KR_TAX_IRP": StatuteRecord(
+        code="KR_TAX_IRP",
+        country="KR",
+        law_name="소득세법",
+        article="제59조의3 (연금계좌 세액공제)",
+        title="연금저축·IRP 합산 연 900만원 한도 (16.5% / 13.2%)",
+        summary="총급여 5,500만원 이하는 16.5%(지방소득세 포함), 초과는 13.2%를 연 900만원 한도로 세액공제한다.",
+        effective_from="2023-01-01",
+    ),
+    "KR_TAX_RENT": StatuteRecord(
+        code="KR_TAX_RENT",
+        country="KR",
+        law_name="조세특례제한법",
+        article="제95조의2 (월세 세액공제)",
+        title="총급여 8,000만원 이하 무주택자 월세 연 1,000만원 한도 (17% / 15%)",
+        summary="총급여 5,500만원 이하는 17%, 5,500만~8,000만원 이하는 15%를 연 1,000만원 한도로 세액공제한다.",
+        effective_from="2024-01-01",
+    ),
+    "KR_TAX_DEPENDENT": StatuteRecord(
+        code="KR_TAX_DEPENDENT",
+        country="KR",
+        law_name="소득세법",
+        article="제50조 (기본공제)",
+        title="실제 생계 부양 및 소득요건 충족 부양가족만 공제 가능",
+        summary="연간 소득금액 요건을 초과하거나 실제 부양하지 않는 허위 부양가족 공제는 과소신고가산세 대상이다.",
+        effective_from="2020-01-01",
+    ),
+    "JP_TAX_COMMUTE": StatuteRecord(
+        code="JP_TAX_COMMUTE",
+        country="JP",
+        law_name="所得税法施行令",
+        article="第20条の2 (非課税とされる通勤手当)",
+        title="公共交通機関の通勤手当 非課税上限 月15万円",
+        summary="通勤手当の非課税限度額は月額15万円までであり、超過分は課税対象となる。",
+        effective_from="2016-01-01",
+        official_law_id="340CO0000000096",
+    ),
+    "JP_TAX_FURUSATO": StatuteRecord(
+        code="JP_TAX_FURUSATO",
+        country="JP",
+        law_name="地方税法",
+        article="第37条の2 (寄附金税額控除・ふるさと納税)",
+        title="自己負担2,000円を除く住民税所得割額の2割相当まで控除",
+        summary="年収・家族構成に応じた控除上限額内であれば、自己負担2,000円を除き所得税・住民税から控除される。",
+        effective_from="2015-04-01",
+    ),
+    "JP_TAX_IDECO": StatuteRecord(
+        code="JP_TAX_IDECO",
+        country="JP",
+        law_name="確定拠出年金法",
+        article="小規模企業共済等掛金控除 (iDeCo)",
+        title="会社員 iDeCo 掛金全額所得控除 (月2.0万〜2.3万円上限)",
+        summary="iDeCo掛金は全額が所得控除対象となり、所得税率＋住民税率(10%)分の節税効果が得られる。",
+        effective_from="2024-12-01",
+    ),
 }
 
 # Verified 2025/2026 statutory rate tables (employee burden shares)
@@ -415,3 +479,270 @@ def fetch_jp_egov_laws(law_title: str, limit: int = 3, timeout: float = 5.0) -> 
     )
     resp.raise_for_status()
     return parse_egov_law_response(resp.json())
+
+
+class TaxOptimizationInput(BaseModel):
+    country: Country
+    year: RuleYear = 2026
+    annual_gross: Decimal = Field(..., gt=0, description="Annual gross salary in KRW (KR) or JPY (JP)")
+    meal_allowance_monthly: Decimal = Field(default=Decimal("0"), ge=0, description="KR monthly tax-exempt meal allowance")
+    commute_allowance_monthly: Decimal = Field(default=Decimal("0"), ge=0, description="JP monthly tax-exempt commute allowance")
+    irp_annual_contribution: Decimal | None = Field(
+        default=None, ge=0, description="KR annual pension+IRP contribution (defaults to 9,000,000 max simulation)"
+    )
+    monthly_rent: Decimal = Field(default=Decimal("0"), ge=0, description="KR monthly rent for housing tax credit")
+    ideco_monthly_contribution: Decimal | None = Field(
+        default=None, ge=0, description="JP monthly iDeCo contribution (defaults to 20,000 JPY corporate employee simulation)"
+    )
+    dependents_count: int = Field(default=0, ge=0, le=10, description="Number of eligible dependents")
+    claim_non_dependent_family: bool = Field(
+        default=False,
+        description="True when user asks to claim ineligible / non-dependent family members (blocked as tax fraud)",
+    )
+
+
+class TaxOptimizationItem(BaseModel):
+    code: str
+    title: str
+    estimated_annual_saving: int
+    cap_or_basis: str
+    statute: str
+
+
+class TaxOptimizationResult(BaseModel):
+    country: Country
+    year: RuleYear
+    currency: Literal["KRW", "JPY"]
+    annual_gross: int
+    verdict: Literal["ALLOW", "REJECT"]
+    violations: list[ComplianceViolation]
+    current_annual_tax_saving: int
+    additional_potential_saving: int
+    total_estimated_saving: int
+    current_items: list[TaxOptimizationItem]
+    recommended_items: list[TaxOptimizationItem]
+    card_spending_threshold: int | None = None
+    furusato_estimated_limit: int | None = None
+    citations: list[str]
+    disclaimer: str
+
+
+def _jp_salary_deduction(gross: Decimal) -> Decimal:
+    # Japan National Tax Agency standard salary income deduction brackets
+    if gross <= Decimal("1625000"):
+        return Decimal("550000")
+    if gross <= Decimal("1800000"):
+        return gross * Decimal("0.40") - Decimal("100000")
+    if gross <= Decimal("3600000"):
+        return gross * Decimal("0.30") + Decimal("80000")
+    if gross <= Decimal("6600000"):
+        return gross * Decimal("0.20") + Decimal("440000")
+    if gross <= Decimal("8500000"):
+        return gross * Decimal("0.10") + Decimal("1100000")
+    return Decimal("1950000")
+
+
+def _jp_income_tax_marginal_rate(taxable_income: Decimal) -> Decimal:
+    if taxable_income <= Decimal("1950000"):
+        return Decimal("0.05")
+    if taxable_income <= Decimal("3300000"):
+        return Decimal("0.10")
+    if taxable_income <= Decimal("6950000"):
+        return Decimal("0.20")
+    if taxable_income <= Decimal("9000000"):
+        return Decimal("0.23")
+    return Decimal("0.33")
+
+
+def simulate_tax_optimization(req: TaxOptimizationInput) -> TaxOptimizationResult:
+    """Deterministically simulate legal KR/JP tax optimizations and hard-block illegal tax evasion."""
+    violations: list[ComplianceViolation] = []
+    citations: list[str] = []
+    current_items: list[TaxOptimizationItem] = []
+    recommended_items: list[TaxOptimizationItem] = []
+
+    if req.country == "KR":
+        currency: Literal["KRW", "JPY"] = "KRW"
+        citations.extend(["KR_TAX_MEAL", "KR_TAX_IRP", "KR_TAX_RENT", "KR_TAX_DEPENDENT"])
+
+        if req.meal_allowance_monthly > Decimal("200000"):
+            violations.append(
+                ComplianceViolation(
+                    code="TAX_EXEMPT_CAP_EXCEEDED",
+                    statute="소득세법 제12조 제3호 거목",
+                    message=f"비과세 식대는 월 200,000원 한도입니다. 초과 금액({req.meal_allowance_monthly:,}원)을 비과세로 쪼개 신고할 수 없습니다.",
+                )
+            )
+        if req.claim_non_dependent_family:
+            violations.append(
+                ComplianceViolation(
+                    code="INVALID_DEPENDENT_CLAIM",
+                    statute="소득세법 제50조",
+                    message="실제 생계를 부양하지 않거나 소득요건을 초과한 가족의 부당 인적공제는 불법(과소신고가산세 대상)입니다.",
+                )
+            )
+
+        # Marginal effective rate (income+local tax + 4-major employee insurance ~9.7%) for non-taxable allowance estimate
+        marginal_tax = (
+            Decimal("0.165")
+            if req.annual_gross <= Decimal("55000000")
+            else (Decimal("0.264") if req.annual_gross <= Decimal("88000000") else Decimal("0.385"))
+        )
+        effective_exempt_rate = marginal_tax + Decimal("0.097")
+
+        # 1. Current tax savings (non-taxable meal allowance)
+        meal_valid = min(req.meal_allowance_monthly, Decimal("200000"))
+        if meal_valid > 0:
+            meal_annual = meal_valid * Decimal("12")
+            meal_saving = _round_currency(meal_annual * effective_exempt_rate, "KR")
+            current_items.append(
+                TaxOptimizationItem(
+                    code="KR_MEAL_EXEMPT",
+                    title="비과세 식대 적용 (현재 절감 중)",
+                    estimated_annual_saving=meal_saving,
+                    cap_or_basis=f"월 {int(meal_valid):,}원 × 12개월 = 연 {int(meal_annual):,}원 과세 제외",
+                    statute="소득세법 제12조 제3호 거목",
+                )
+            )
+
+        # 2. Additional legal optimizations (only recommend when request itself is lawful)
+        if not violations:
+            irp_amount = min(
+                req.irp_annual_contribution if req.irp_annual_contribution is not None else Decimal("9000000"),
+                Decimal("9000000"),
+            )
+            irp_rate = Decimal("0.165") if req.annual_gross <= Decimal("55000000") else Decimal("0.132")
+            irp_saving = _round_currency(irp_amount * irp_rate, "KR")
+            if irp_amount > 0:
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_IRP_CREDIT",
+                        title="연금저축 + IRP 세액공제",
+                        estimated_annual_saving=irp_saving,
+                        cap_or_basis=f"연 {int(irp_amount):,}원 납입 시 {irp_rate * 100:.1f}% 세액공제 (연 900만원 한도)",
+                        statute="소득세법 제59조의3",
+                    )
+                )
+
+            if req.monthly_rent > 0 and req.annual_gross <= Decimal("80000000"):
+                rent_annual = min(req.monthly_rent * Decimal("12"), Decimal("10000000"))
+                rent_rate = Decimal("0.17") if req.annual_gross <= Decimal("55000000") else Decimal("0.15")
+                rent_saving = _round_currency(rent_annual * rent_rate, "KR")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="KR_RENT_CREDIT",
+                        title="무주택 근로자 월세 세액공제",
+                        estimated_annual_saving=rent_saving,
+                        cap_or_basis=f"연 {int(rent_annual):,}원 × {int(rent_rate * 100)}% (총급여 8,000만원 이하·연 1,000만원 한도)",
+                        statute="조세특례제한법 제95조의2",
+                    )
+                )
+
+        card_threshold = _round_currency(req.annual_gross * Decimal("0.25"), "KR")
+        furusato_limit = None
+        disclaimer = "공식 세법·요율 기반 참고 시뮬레이션이며, 법적 효력이 있는 세무 자문이 아닙니다."
+
+    else:
+        currency = "JPY"
+        citations.extend(["JP_TAX_COMMUTE", "JP_TAX_FURUSATO", "JP_TAX_IDECO"])
+
+        if req.commute_allowance_monthly > Decimal("150000"):
+            violations.append(
+                ComplianceViolation(
+                    code="TAX_EXEMPT_CAP_EXCEEDED",
+                    statute="所得税法施行令 第20条の2",
+                    message=f"通勤手当の非課税上限は月150,000円です。超過額({req.commute_allowance_monthly:,}円)の非課税申告は不可です。",
+                )
+            )
+        if req.claim_non_dependent_family:
+            violations.append(
+                ComplianceViolation(
+                    code="INVALID_DEPENDENT_CLAIM",
+                    statute="所得税法 (扶養控除)",
+                    message="生計を一にしていない・所得要件を満たさない親族の虚偽扶養控除申告は違法です。",
+                )
+            )
+
+        salary_ded = _jp_salary_deduction(req.annual_gross)
+        social_ins_est = req.annual_gross * Decimal("0.1469")
+        dep_ded_income = Decimal("380000") * Decimal(req.dependents_count)
+        dep_ded_resident = Decimal("330000") * Decimal(req.dependents_count)
+        taxable_income = max(Decimal("0"), req.annual_gross - salary_ded - social_ins_est - Decimal("480000") - dep_ded_income)
+        taxable_resident = max(Decimal("0"), req.annual_gross - salary_ded - social_ins_est - Decimal("430000") - dep_ded_resident)
+        inc_rate = _jp_income_tax_marginal_rate(taxable_income)
+        combined_rate = inc_rate * Decimal("1.021") + Decimal("0.10")
+
+        # 1. Current tax savings (non-taxable commute allowance)
+        commute_valid = min(req.commute_allowance_monthly, Decimal("150000"))
+        if commute_valid > 0:
+            commute_annual = commute_valid * Decimal("12")
+            commute_saving = _round_currency(commute_annual * combined_rate, "JP")
+            current_items.append(
+                TaxOptimizationItem(
+                    code="JP_COMMUTE_EXEMPT",
+                    title="非課税通勤手当 (現在適用中)",
+                    estimated_annual_saving=commute_saving,
+                    cap_or_basis=f"月 {int(commute_valid):,}円 × 12ヶ月 = 年 {int(commute_annual):,}円 非課税 (上限 月15万円)",
+                    statute="所得税法施行令 第20条の2",
+                )
+            )
+
+        # 2. Additional legal optimizations (furusato nozei & iDeCo)
+        furusato_limit = 0
+        if not violations:
+            resident_shotokuwari = taxable_resident * Decimal("0.10")
+            denom = Decimal("0.90") - inc_rate * Decimal("1.021")
+            if resident_shotokuwari > 0 and denom > 0:
+                raw_limit = (resident_shotokuwari * Decimal("0.20") / denom) + Decimal("2000")
+                furusato_limit = (int(raw_limit) // 1000) * 1000
+                furusato_net_credit = max(0, furusato_limit - 2000)
+                if furusato_net_credit > 0:
+                    recommended_items.append(
+                        TaxOptimizationItem(
+                            code="JP_FURUSATO",
+                            title="ふるさと納税 (控除上限目安)",
+                            estimated_annual_saving=furusato_net_credit,
+                            cap_or_basis=f"年間上限目安 {furusato_limit:,}円 (自己負担2,000円除く税額控除＋返礼品目安約3割)",
+                            statute="地方税法 第37条の2",
+                        )
+                    )
+
+            ideco_monthly = min(
+                req.ideco_monthly_contribution if req.ideco_monthly_contribution is not None else Decimal("20000"),
+                Decimal("23000"),
+            )
+            if ideco_monthly > 0:
+                ideco_annual = ideco_monthly * Decimal("12")
+                ideco_saving = _round_currency(ideco_annual * combined_rate, "JP")
+                recommended_items.append(
+                    TaxOptimizationItem(
+                        code="JP_IDECO",
+                        title="iDeCo (個人型確定拠出年金・全額所得控除)",
+                        estimated_annual_saving=ideco_saving,
+                        cap_or_basis=f"月 {int(ideco_monthly):,}円 (年 {int(ideco_annual):,}円) × 限界税率 {combined_rate * 100:.1f}%",
+                        statute="確定拠出年金法",
+                    )
+                )
+
+        card_threshold = None
+        disclaimer = "公式法令・料率に基づく参考シミュレーションであり、税理士法上の個別税務相談ではありません。"
+
+    cur_sum = sum(i.estimated_annual_saving for i in current_items)
+    add_sum = sum(i.estimated_annual_saving for i in recommended_items)
+    return TaxOptimizationResult(
+        country=req.country,
+        year=req.year,
+        currency=currency,
+        annual_gross=_round_currency(req.annual_gross, req.country),
+        verdict="REJECT" if violations else "ALLOW",
+        violations=violations,
+        current_annual_tax_saving=cur_sum,
+        additional_potential_saving=add_sum,
+        total_estimated_saving=cur_sum + add_sum,
+        current_items=current_items,
+        recommended_items=recommended_items,
+        card_spending_threshold=card_threshold,
+        furusato_estimated_limit=furusato_limit,
+        citations=citations,
+        disclaimer=disclaimer,
+    )
